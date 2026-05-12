@@ -2,8 +2,8 @@
 // SmartVal — Core Data Types
 // ============================================================
 
-import type { SharedProject } from './shared';
-export type { SharedProject } from './shared';
+import type { SharedProject, BasicInfo, BasicInfoClient, BasicInfoSubjectExt, BasicInfoCertificate } from './shared';
+export type { SharedProject, BasicInfo, BasicInfoClient, BasicInfoSubjectExt, BasicInfoCertificate } from './shared';
 
 export type ProjectValuationType = 'real-estate' | 'land';
 
@@ -87,7 +87,20 @@ export interface Conclusion {
 export interface ProjectStatus {
   isDirty: boolean;
   reportGeneratedAt: string | null;
+  phase?: ProjectPhase;
 }
+
+/** 项目阶段 */
+export type ProjectPhase = 'draft' | 'data-entry' | 'pending-review' | 'completed' | 'archived';
+
+/** 项目阶段配置 */
+export const PROJECT_PHASES: { key: ProjectPhase; label: string; color: string; next?: ProjectPhase }[] = [
+  { key: 'draft', label: '草稿', color: 'slate', next: 'data-entry' },
+  { key: 'data-entry', label: '数据录入', color: 'blue', next: 'pending-review' },
+  { key: 'pending-review', label: '待审核', color: 'amber', next: 'completed' },
+  { key: 'completed', label: '已完成', color: 'emerald' },
+  { key: 'archived', label: '已归档', color: 'gray' },
+];
 
 // ============================================================
 // FortuneSheet / Hybrid Storage Types

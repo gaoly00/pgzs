@@ -110,8 +110,8 @@ function runValidation(
     const items: ValidationItem[] = [];
 
     const missingBasics: string[] = [];
-    if (!hasValue(extracted['valuation_date'])) missingBasics.push('估价时点 (Valuation Date)');
-    if (!hasValue(extracted['property_address'])) missingBasics.push('坐落 (Property Address)');
+    if (!hasValue(extracted['valuation_date'])) missingBasics.push('估价时点');
+    if (!hasValue(extracted['property_address'])) missingBasics.push('坐落');
 
     if (missingBasics.length > 0) {
         items.push({
@@ -134,7 +134,7 @@ function runValidation(
             severity: 'warning',
             title: '估价结果未提取',
             message: '单价和总价均未在提取指标中找到。',
-            reason: '请确认工作表中的计算结果是否已通过 Field Manager 绑定。',
+            reason: '请确认工作表中的计算结果是否已通过字段管理器绑定。',
             actionLabel: '前往检查',
             href: `/projects/${projectId}/sales-comp`,
         });
@@ -183,7 +183,7 @@ const SEVERITY_CONFIG: Record<
         iconClass: 'text-red-500',
         titleClass: 'text-red-800 dark:text-red-300',
         badgeClass: 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300',
-        badgeLabel: 'BLOCKER',
+        badgeLabel: '阻断',
     },
     warning: {
         icon: AlertTriangle,
@@ -192,7 +192,7 @@ const SEVERITY_CONFIG: Record<
         iconClass: 'text-amber-500',
         titleClass: 'text-amber-800 dark:text-amber-300',
         badgeClass: 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300',
-        badgeLabel: 'WARNING',
+        badgeLabel: '警告',
     },
     info: {
         icon: CheckCircle2,
@@ -201,7 +201,7 @@ const SEVERITY_CONFIG: Record<
         iconClass: 'text-emerald-500',
         titleClass: 'text-emerald-800 dark:text-emerald-300',
         badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300',
-        badgeLabel: 'READY',
+        badgeLabel: '就绪',
     },
 };
 
@@ -487,6 +487,62 @@ export default function ReportPage({
     }, [editor, project?.name, createExportSnapshot]);
 
     // ============================================================
+    // 导出比较法报告（Word 模板替换）
+    // ============================================================
+    const handleExportMarketReport = useCallback(async () => {
+        try {
+            // 1. 从 localStorage 读取比较法数据
+            const storageKey = `smartval:market-approach:${id}`;
+            const raw = localStorage.getItem(storageKey);
+            if (!raw) {
+                toast.error('未找到比较法数据，请先在比较法页面保存');
+                return;
+            }
+            const consoleState = JSON.parse(raw);
+
+            // 2. 获取 Word 模板列表，取第一个比较法模板
+            const tmplRes = await fetch('/api/templates/word');
+            if (!tmplRes.ok) { toast.error('获取模板列表失败'); return; }
+            const tmplData = await tmplRes.json();
+            const templates = tmplData.templates || tmplData;
+            const tmpl = templates.find((t: { name: string }) => t.name.includes('比较法'));
+            if (!tmpl) { toast.error('未找到比较法 Word 模板，请先上传'); return; }
+
+            toast.info('正在生成比较法报告...');
+
+            // 3. 调用 API 生成
+            const res = await fetch(`/api/projects/${id}/market-report`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    consoleState,
+                    templateId: tmpl.id,
+                    buildingArea: 100,
+                }),
+            });
+
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                toast.error(err.error || '报告生成失败');
+                return;
+            }
+
+            // 4. 下载
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${project?.name || '比较法报告'}_${new Date().toLocaleDateString('zh-CN')}.docx`;
+            a.click();
+            URL.revokeObjectURL(url);
+            toast.success('比较法报告导出成功');
+        } catch (err) {
+            console.error('比较法报告导出失败:', err);
+            toast.error('比较法报告导出失败');
+        }
+    }, [id, project?.name]);
+
+    // ============================================================
     // 空状态
     // ============================================================
     if (!project) {
@@ -495,7 +551,7 @@ export default function ReportPage({
                 <div className="flex h-20 w-20 items-center justify-center rounded-full bg-red-50 mb-6">
                     <Building2 className="h-10 w-10 text-red-400" />
                 </div>
-                <h2 className="text-xl font-semibold mb-2">Project Not Found</h2>
+                <h2 className="text-xl font-semibold mb-2">项目未找到</h2>
                 <p className="text-muted-foreground mb-6">该项目不存在或已被删除</p>
                 <Link href="/projects">
                     <Button>
@@ -595,7 +651,7 @@ export default function ReportPage({
                 </Link>
                 <div className="flex-1 min-w-0">
                     <h1 className="text-sm font-bold tracking-tight truncate">
-                        Report Editor — 报告编辑器
+                        报告编辑器
                     </h1>
                     <p className="text-[11px] text-muted-foreground truncate">
                         {project.name}
@@ -622,7 +678,7 @@ export default function ReportPage({
                     {errors.length === 0 && warnings.length === 0 && (
                         <span className="flex items-center gap-1 text-[10px] font-medium text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                             <CheckCircle2 className="h-3 w-3" />
-                            Ready
+                            就绪
                         </span>
                     )}
                 </div>
@@ -656,6 +712,10 @@ export default function ReportPage({
                             <DropdownMenuItem onClick={handleExportPDF} className="gap-2 text-xs cursor-pointer">
                                 <FileDown className="h-3.5 w-3.5" />
                                 导出 PDF
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={handleExportMarketReport} className="gap-2 text-xs cursor-pointer">
+                                <FileType className="h-3.5 w-3.5" />
+                                导出比较法报告
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -878,7 +938,7 @@ export default function ReportPage({
                                 <div className="flex items-center gap-2 mb-1">
                                     <Copy className="h-4 w-4 text-blue-600" />
                                     <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                                        Extracted Data — 提取数据
+                                        提取数据
                                     </h3>
                                 </div>
                                 <p className="text-[10px] text-muted-foreground">
@@ -906,7 +966,7 @@ export default function ReportPage({
                                             </div>
                                             <div className="text-sm font-mono font-medium text-blue-700 dark:text-blue-400 truncate">
                                                 {value !== null && value !== undefined ? String(value) : (
-                                                    <span className="text-slate-300 italic">N/A</span>
+                                                    <span className="text-slate-300 italic">无</span>
                                                 )}
                                             </div>
                                         </div>
@@ -915,7 +975,7 @@ export default function ReportPage({
                                     <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 text-center">
                                         <p className="text-xs text-slate-400">
                                             尚无提取数据。请在估价方法页面通过
-                                            <strong> Field Manager </strong>
+                                            <strong>字段管理器</strong>
                                             绑定并提取字段。
                                         </p>
                                     </div>
@@ -927,7 +987,7 @@ export default function ReportPage({
                                 <div className="flex items-center gap-2 mb-2">
                                     <ShieldCheck className="h-4 w-4 text-blue-600" />
                                     <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                                        Validation — 校验
+                                        校验
                                     </h3>
                                 </div>
 

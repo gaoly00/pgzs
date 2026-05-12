@@ -11,7 +11,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ['better-sqlite3', 'xlsx'],
+  serverExternalPackages: ['better-sqlite3', 'xlsx', 'docxtemplater', 'pizzip'],
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }];
   },

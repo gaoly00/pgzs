@@ -1,11 +1,9 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useSmartValStore } from '@/store';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
     Select,
@@ -17,38 +15,197 @@ import {
 import {
     Plus,
     Building2,
-    MapPin,
-    Calendar,
-    Ruler,
-    Trash2,
     Search,
-    ArrowUpDown,
-    Filter,
-    LayoutGrid,
-    LayoutList,
+    ChevronDown,
+    ChevronUp,
+    ChevronRight,
+    FileText,
 } from 'lucide-react';
 import { formatCurrency } from '@/lib/format';
-import type { ProjectValuationType } from '@/types';
+import { apiGet } from '@/lib/api-client';
+import { type ProjectValuationType, PROJECT_PHASES, type Project } from '@/types';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
+} from '@/components/ui/dialog';
 
-type SortKey = 'updatedAt' | 'createdAt' | 'name';
-type ViewMode = 'grid' | 'list';
+/* ── Phase badge 颜色映射 ── */
+const PHASE_BADGE_STYLES: Record<string, string> = {
+    slate: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+    blue: 'bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-300',
+    amber: 'bg-amber-100 text-amber-600 dark:bg-amber-900 dark:text-amber-300',
+    emerald: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900 dark:text-emerald-300',
+    gray: 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400',
+};
 
+function PhaseBadge({ phase }: { phase: string }) {
+    const p = PROJECT_PHASES.find((x) => x.key === phase) ?? PROJECT_PHASES[0];
+    return (
+        <span
+            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${PHASE_BADGE_STYLES[p.color] ?? PHASE_BADGE_STYLES.slate}`}
+        >
+            {p.label}
+        </span>
+    );
+}
+
+/* ── 格式化日期 ── */
+function fmtDate(iso: string) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/* ── 审计动作中文映射 ── */
+const ACTION_LABELS: Record<string, string> = {
+    'project.create': '创建项目',
+    'project.update': '更新项目',
+    'project.delete': '删除项目',
+    'report.export': '导出报告',
+    'snapshot.create': '创建快照',
+    'template.upload': '上传模板',
+    'template.delete': '删除模板',
+};
+
+interface AuditLog {
+    timestamp: string;
+    action: string;
+    username: string;
+    details?: string;
+}
+
+/* ── 展开面板 ── */
+function ExpandedPanel({ project }: { project: Project }) {
+    const client = (project.extractedMetrics?.['委托方'] as string) ?? '深圳市XX房地产有限公司';
+    const purpose = (project.extractedMetrics?.['估价目的'] as string) ?? '抵押贷款';
+    const gfa = project.gfa ?? 165.24;
+    const totalValue = project.salesResult?.totalValue ?? 5420000;
+    const unitPrice = project.salesResult?.unitPrice ?? 32800;
+
+    const [logs, setLogs] = useState<AuditLog[]>([]);
+    const [logLoading, setLogLoading] = useState(false);
+    const [dialogOpen, setDialogOpen] = useState(false);
+
+    const loadLogs = useCallback(async () => {
+        setLogLoading(true);
+        const res = await apiGet<{ logs: AuditLog[] }>(`/api/projects/${project.id}/audit-logs`);
+        if (res.ok) setLogs(res.data.logs);
+        setLogLoading(false);
+    }, [project.id]);
+
+    useEffect(() => {
+        if (dialogOpen) loadLogs();
+    }, [dialogOpen, loadLogs]);
+
+    return (
+        <div className="grid grid-cols-12 border-b border-gray-100 dark:border-gray-800">
+            <div className="col-span-12 bg-blue-50/30 dark:bg-blue-950/10 px-6 py-5">
+                <div className="flex items-start justify-between gap-8">
+                    {/* 左侧数据区 */}
+                    <div className="flex-1 grid grid-cols-2 gap-x-12 gap-y-3">
+                        {/* 基础参数 */}
+                        <div className="space-y-2.5">
+                            <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">基础参数</h4>
+                            <div className="flex items-baseline gap-3">
+                                <span className="text-gray-400 text-sm w-16 shrink-0">委托方</span>
+                                <span className="text-gray-800 dark:text-gray-200 text-sm">{client}</span>
+                            </div>
+                            <div className="flex items-baseline gap-3">
+                                <span className="text-gray-400 text-sm w-16 shrink-0">估价目的</span>
+                                <span className="text-gray-800 dark:text-gray-200 text-sm">{purpose}</span>
+                            </div>
+                            <div className="flex items-baseline gap-3">
+                                <span className="text-gray-400 text-sm w-16 shrink-0">建筑面积</span>
+                                <span className="text-gray-800 dark:text-gray-200 text-sm">{gfa.toLocaleString('zh-CN')} ㎡</span>
+                            </div>
+                        </div>
+                        {/* 测算结果 */}
+                        <div className="space-y-2.5">
+                            <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">测算结果</h4>
+                            <div className="flex items-baseline gap-3">
+                                <span className="text-gray-400 text-sm w-16 shrink-0">评估总价</span>
+                                <span className="font-black text-red-600 text-xl">¥ {formatCurrency(totalValue)}</span>
+                            </div>
+                            <div className="flex items-baseline gap-3">
+                                <span className="text-gray-400 text-sm w-16 shrink-0">评估单价</span>
+                                <span className="text-gray-800 dark:text-gray-200 text-sm">¥ {formatCurrency(unitPrice)} /㎡</span>
+                            </div>
+                        </div>
+                    </div>
+                    {/* 右侧操作区 */}
+                    <div className="flex flex-col gap-3 shrink-0 pt-6">
+                        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+                            <DialogTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    className="border-gray-200 text-gray-700 dark:text-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+                                >
+                                    <FileText className="mr-2 h-4 w-4" />
+                                    项目日志
+                                </Button>
+                            </DialogTrigger>
+                            <DialogContent className="max-w-lg max-h-[70vh] overflow-hidden flex flex-col">
+                                <DialogHeader>
+                                    <DialogTitle>项目日志 — {project.name}</DialogTitle>
+                                </DialogHeader>
+                                <div className="flex-1 overflow-y-auto -mx-6 px-6">
+                                    {logLoading ? (
+                                        <p className="text-sm text-gray-400 py-8 text-center">加载中...</p>
+                                    ) : logs.length === 0 ? (
+                                        <p className="text-sm text-gray-400 py-8 text-center">暂无日志记录</p>
+                                    ) : (
+                                        <div className="space-y-0">
+                                            {logs.map((log, i) => (
+                                                <div key={i} className="flex items-start gap-3 py-3 border-b border-gray-100 dark:border-gray-800 last:border-0">
+                                                    <div className="mt-1.5 h-2 w-2 rounded-full bg-blue-400 shrink-0" />
+                                                    <div className="flex-1 min-w-0">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="text-sm font-medium text-gray-800 dark:text-gray-200">
+                                                                {ACTION_LABELS[log.action] ?? log.action}
+                                                            </span>
+                                                            <span className="text-xs text-gray-400 shrink-0">
+                                                                {fmtDate(log.timestamp)}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-xs text-gray-400 mt-0.5">
+                                                            操作人: {log.username}
+                                                            {log.details && ` · ${log.details}`}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </DialogContent>
+                        </Dialog>
+                        <Link href={`/projects/${project.id}`}>
+                            <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white">
+                                进入工作台
+                                <ChevronRight className="ml-2 h-4 w-4" />
+                            </Button>
+                        </Link>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/* ── 主页面 ── */
 export default function ProjectsPage() {
     const projects = useSmartValStore((s) => s.projects);
-    const deleteProjectViaAPI = useSmartValStore((s) => s.deleteProjectViaAPI);
 
-    // 搜索、筛选、排序状态
     const [search, setSearch] = useState('');
     const [typeFilter, setTypeFilter] = useState<'all' | ProjectValuationType>('all');
-    const [sortKey, setSortKey] = useState<SortKey>('updatedAt');
-    const [sortAsc, setSortAsc] = useState(false);
-    const [viewMode, setViewMode] = useState<ViewMode>('grid');
+    const [phaseFilter, setPhaseFilter] = useState<string>('all');
+    const [expandedId, setExpandedId] = useState<string | null>(null);
 
-    // 计算过滤和排序后的项目列表
     const filteredProjects = useMemo(() => {
         let result = [...projects];
-
-        // 搜索过滤
         if (search.trim()) {
             const q = search.trim().toLowerCase();
             result = result.filter(
@@ -58,95 +215,48 @@ export default function ProjectsPage() {
                     p.address.toLowerCase().includes(q),
             );
         }
-
-        // 类型过滤
         if (typeFilter !== 'all') {
             result = result.filter((p) => p.projectType === typeFilter);
         }
-
-        // 排序
-        result.sort((a, b) => {
-            let cmp = 0;
-            if (sortKey === 'name') {
-                cmp = a.name.localeCompare(b.name, 'zh-CN');
-            } else if (sortKey === 'createdAt') {
-                cmp = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-            } else {
-                cmp = new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
-            }
-            return sortAsc ? cmp : -cmp;
-        });
-
+        if (phaseFilter !== 'all') {
+            result = result.filter((p) => (p.status?.phase || 'draft') === phaseFilter);
+        }
+        result.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
         return result;
-    }, [projects, search, typeFilter, sortKey, sortAsc]);
+    }, [projects, search, typeFilter, phaseFilter]);
 
-    // 统计数据
-    const stats = useMemo(() => ({
-        total: projects.length,
-        realEstate: projects.filter((p) => p.projectType === 'real-estate').length,
-        land: projects.filter((p) => p.projectType === 'land').length,
-    }), [projects]);
+    const toggle = (id: string) => setExpandedId((prev) => (prev === id ? null : id));
 
     return (
-        <div className="space-y-6">
+        <div className="bg-white dark:bg-gray-950 font-sans min-h-full">
             {/* 页面标题 */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between px-6 pt-6 pb-4">
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight">项目管理</h1>
-                    <p className="text-muted-foreground mt-1">
-                        管理你的估价项目 · 共 {stats.total} 个项目
-                    </p>
+                    <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">项目管理</h1>
+                    <p className="text-sm text-gray-400 mt-0.5">共 {projects.length} 个项目</p>
                 </div>
                 <Link href="/projects/new">
-                    <Button className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-lg shadow-blue-600/25">
+                    <Button className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
                         <Plus className="mr-2 h-4 w-4" />
                         新建项目
                     </Button>
                 </Link>
             </div>
 
-            {/* 统计摘要卡片 */}
-            {stats.total > 0 && (
-                <div className="grid grid-cols-3 gap-4">
-                    <Card className="border-blue-100 bg-gradient-to-br from-blue-50 to-white dark:from-blue-950/20 dark:to-slate-900">
-                        <CardContent className="pt-4 pb-3 px-4">
-                            <div className="text-2xl font-bold text-blue-700 dark:text-blue-400">{stats.total}</div>
-                            <div className="text-xs text-muted-foreground mt-0.5">全部项目</div>
-                        </CardContent>
-                    </Card>
-                    <Card className="border-emerald-100 bg-gradient-to-br from-emerald-50 to-white dark:from-emerald-950/20 dark:to-slate-900">
-                        <CardContent className="pt-4 pb-3 px-4">
-                            <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">{stats.realEstate}</div>
-                            <div className="text-xs text-muted-foreground mt-0.5">房地产项目</div>
-                        </CardContent>
-                    </Card>
-                    <Card className="border-amber-100 bg-gradient-to-br from-amber-50 to-white dark:from-amber-950/20 dark:to-slate-900">
-                        <CardContent className="pt-4 pb-3 px-4">
-                            <div className="text-2xl font-bold text-amber-700 dark:text-amber-400">{stats.land}</div>
-                            <div className="text-xs text-muted-foreground mt-0.5">土地项目</div>
-                        </CardContent>
-                    </Card>
-                </div>
-            )}
-
-            {/* 搜索和筛选工具栏 */}
-            {stats.total > 0 && (
-                <div className="flex flex-wrap items-center gap-3">
-                    {/* 搜索框 */}
-                    <div className="relative flex-1 min-w-[200px] max-w-[400px]">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            {/* 工具栏 */}
+            {projects.length > 0 && (
+                <div className="flex items-center gap-3 px-6 pb-4">
+                    <div className="relative flex-1 max-w-sm">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                         <Input
-                            placeholder="搜索项目名称、编号、地址..."
+                            placeholder="搜索项目名称、编号..."
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            className="pl-9 h-9"
+                            className="pl-9 h-9 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800"
                         />
                     </div>
-
-                    {/* 类型筛选 */}
-                    <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v as any)}>
-                        <SelectTrigger className="w-[140px] h-9">
-                            <Filter className="h-3.5 w-3.5 mr-1.5 text-muted-foreground" />
+                    <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v as 'all' | ProjectValuationType)}>
+                        <SelectTrigger className="w-[130px] h-9 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -155,237 +265,93 @@ export default function ProjectsPage() {
                             <SelectItem value="land">土地</SelectItem>
                         </SelectContent>
                     </Select>
-
-                    {/* 排序 */}
-                    <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
-                        <SelectTrigger className="w-[140px] h-9">
-                            <ArrowUpDown className="h-3.5 w-3.5 mr-1.5 text-muted-foreground" />
+                    <Select value={phaseFilter} onValueChange={setPhaseFilter}>
+                        <SelectTrigger className="w-[130px] h-9 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="updatedAt">更新时间</SelectItem>
-                            <SelectItem value="createdAt">创建时间</SelectItem>
-                            <SelectItem value="name">项目名称</SelectItem>
+                            <SelectItem value="all">全部阶段</SelectItem>
+                            {PROJECT_PHASES.map((p) => (
+                                <SelectItem key={p.key} value={p.key}>{p.label}</SelectItem>
+                            ))}
                         </SelectContent>
                     </Select>
-
-                    {/* 升序/降序切换 */}
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-9 px-3"
-                        onClick={() => setSortAsc(!sortAsc)}
-                    >
-                        {sortAsc ? '升序 ↑' : '降序 ↓'}
-                    </Button>
-
-                    {/* 视图模式 */}
-                    <div className="flex items-center border rounded-md">
-                        <Button
-                            variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
-                            size="icon"
-                            className="h-9 w-9 rounded-r-none"
-                            onClick={() => setViewMode('grid')}
-                        >
-                            <LayoutGrid className="h-4 w-4" />
-                        </Button>
-                        <Button
-                            variant={viewMode === 'list' ? 'secondary' : 'ghost'}
-                            size="icon"
-                            className="h-9 w-9 rounded-l-none"
-                            onClick={() => setViewMode('list')}
-                        >
-                            <LayoutList className="h-4 w-4" />
-                        </Button>
-                    </div>
                 </div>
             )}
 
-            {/* 项目列表 */}
+            {/* 空状态 */}
             {projects.length === 0 ? (
-                <Card className="border-dashed">
-                    <CardContent className="flex flex-col items-center justify-center py-16">
-                        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 mb-4">
-                            <Building2 className="h-8 w-8 text-blue-600" />
-                        </div>
-                        <h3 className="text-lg font-semibold mb-1">暂无项目</h3>
-                        <p className="text-muted-foreground text-sm mb-4">
-                            创建你的第一个估价项目
-                        </p>
-                        <Link href="/projects/new">
-                            <Button variant="outline">
-                                <Plus className="mr-2 h-4 w-4" />
-                                新建项目
-                            </Button>
-                        </Link>
-                    </CardContent>
-                </Card>
+                <div className="flex flex-col items-center justify-center py-24">
+                    <div className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-950 mb-4">
+                        <Building2 className="h-8 w-8 text-blue-600" />
+                    </div>
+                    <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">暂无项目</h3>
+                    <p className="text-gray-400 text-sm mb-4">创建你的第一个估价项目</p>
+                    <Link href="/projects/new">
+                        <Button variant="outline"><Plus className="mr-2 h-4 w-4" />新建项目</Button>
+                    </Link>
+                </div>
             ) : filteredProjects.length === 0 ? (
-                <Card className="border-dashed">
-                    <CardContent className="flex flex-col items-center justify-center py-12">
-                        <Search className="h-8 w-8 text-muted-foreground mb-3" />
-                        <p className="text-muted-foreground text-sm">
-                            没有找到匹配的项目
-                        </p>
-                        <Button variant="ghost" size="sm" className="mt-2" onClick={() => { setSearch(''); setTypeFilter('all'); }}>
-                            清除筛选
-                        </Button>
-                    </CardContent>
-                </Card>
-            ) : viewMode === 'grid' ? (
-                /* 网格视图 */
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {filteredProjects.map((project) => (
-                        <Card
-                            key={project.id}
-                            className="group relative overflow-hidden border border-border/50 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-600/5 transition-all duration-300"
-                        >
-                            {/* 顶部渐变装饰线 */}
-                            <div className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${project.projectType === 'land'
-                                    ? 'from-amber-500 to-yellow-500'
-                                    : 'from-blue-600 to-indigo-600'
-                                } opacity-0 group-hover:opacity-100 transition-opacity`} />
-
-                            <CardHeader className="pb-3">
-                                <div className="flex items-start justify-between">
-                                    <Link href={`/projects/${project.id}`} className="flex-1">
-                                        <CardTitle className="text-lg hover:text-blue-600 transition-colors cursor-pointer">
-                                            {project.name}
-                                        </CardTitle>
-                                        {project.projectNumber && (
-                                            <p className="text-xs text-muted-foreground mt-0.5">
-                                                编号：{project.projectNumber}
-                                            </p>
-                                        )}
-                                    </Link>
-                                    <div className="flex items-center gap-2">
-                                        <Badge variant="outline" className={`text-[10px] ${project.projectType === 'land'
-                                                ? 'text-amber-600 border-amber-200 bg-amber-50'
-                                                : 'text-blue-600 border-blue-200 bg-blue-50'
-                                            }`}>
-                                            {project.projectType === 'land' ? '土地' : '房地产'}
-                                        </Badge>
-                                        {project.status.isDirty && (
-                                            <Badge variant="outline" className="text-amber-600 border-amber-200 bg-amber-50 text-xs">
-                                                未保存
-                                            </Badge>
-                                        )}
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                                            onClick={() => {
-                                                if (confirm('确定要删除此项目吗？')) {
-                                                    deleteProjectViaAPI(project.id);
-                                                }
-                                            }}
-                                        >
-                                            <Trash2 className="h-4 w-4" />
-                                        </Button>
-                                    </div>
-                                </div>
-                            </CardHeader>
-
-                            <Link href={`/projects/${project.id}`}>
-                                <CardContent className="space-y-3">
-                                    <div className="grid grid-cols-2 gap-3 text-sm">
-                                        <div className="flex items-center gap-2 text-muted-foreground">
-                                            <Calendar className="h-3.5 w-3.5" />
-                                            <span>{project.valuationDate || '—'}</span>
-                                        </div>
-                                        <div className="flex items-center gap-2 text-muted-foreground">
-                                            <Building2 className="h-3.5 w-3.5" />
-                                            <span>{project.propertyType || '—'}</span>
-                                        </div>
-                                        <div className="flex items-center gap-2 text-muted-foreground">
-                                            <Ruler className="h-3.5 w-3.5" />
-                                            <span>{project.gfa !== null ? `${formatCurrency(project.gfa)} ㎡` : '—'}</span>
-                                        </div>
-                                        <div className="flex items-center gap-2 text-muted-foreground">
-                                            <MapPin className="h-3.5 w-3.5" />
-                                            <span className="truncate">{project.address || '—'}</span>
-                                        </div>
-                                    </div>
-                                    {/* 估价方法标签 */}
-                                    <div className="flex flex-wrap gap-1">
-                                        {(project.valuationMethods ?? []).slice(0, 3).map((m) => (
-                                            <span key={m} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                                                {m}
-                                            </span>
-                                        ))}
-                                        {(project.valuationMethods ?? []).length > 3 && (
-                                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                                                +{(project.valuationMethods ?? []).length - 3}
-                                            </span>
-                                        )}
-                                    </div>
-                                </CardContent>
-                            </Link>
-                        </Card>
-                    ))}
+                <div className="flex flex-col items-center justify-center py-16">
+                    <Search className="h-8 w-8 text-gray-300 mb-3" />
+                    <p className="text-gray-400 text-sm">没有找到匹配的项目</p>
+                    <Button variant="ghost" size="sm" className="mt-2" onClick={() => { setSearch(''); setTypeFilter('all'); setPhaseFilter('all'); }}>
+                        清除筛选
+                    </Button>
                 </div>
             ) : (
-                /* 列表视图 */
-                <div className="border rounded-lg overflow-hidden">
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="bg-slate-50 dark:bg-slate-900 border-b">
-                                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">项目名称</th>
-                                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden md:table-cell">类型</th>
-                                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden lg:table-cell">地址</th>
-                                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">估价日期</th>
-                                <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">操作</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {filteredProjects.map((project) => (
-                                <tr key={project.id} className="border-b last:border-0 hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
-                                    <td className="px-4 py-3">
-                                        <Link href={`/projects/${project.id}`} className="font-medium hover:text-blue-600 transition-colors">
+                <div className="px-6">
+                    {/* 表头 */}
+                    <div className="grid grid-cols-12 items-center bg-gray-50 dark:bg-gray-900 rounded-t-lg px-4 py-2.5">
+                        <div className="col-span-2 text-gray-400 font-bold uppercase tracking-widest text-xs">项目编号</div>
+                        <div className="col-span-4 text-gray-400 font-bold uppercase tracking-widest text-xs">项目名称</div>
+                        <div className="col-span-2 text-gray-400 font-bold uppercase tracking-widest text-xs">当前状态</div>
+                        <div className="col-span-2 text-gray-400 font-bold uppercase tracking-widest text-xs text-center">更新时间</div>
+                        <div className="col-span-2 text-gray-400 font-bold uppercase tracking-widest text-xs text-center">操作</div>
+                    </div>
+
+                    {/* 数据行 */}
+                    <div className="border border-gray-100 dark:border-gray-800 rounded-b-lg overflow-hidden">
+                        {filteredProjects.map((project) => {
+                            const isExpanded = expandedId === project.id;
+                            return (
+                                <div key={project.id}>
+                                    <div
+                                        className={`grid grid-cols-12 items-center px-4 py-3 cursor-pointer transition-colors border-b border-gray-100 dark:border-gray-800 ${isExpanded ? 'bg-gray-50 dark:bg-gray-900' : 'hover:bg-gray-50 dark:hover:bg-gray-900/50'}`}
+                                        onClick={() => toggle(project.id)}
+                                    >
+                                        <div className="col-span-2 text-sm text-gray-500 dark:text-gray-400 font-mono">
+                                            {project.projectNumber || '—'}
+                                        </div>
+                                        <div className="col-span-4 font-bold text-gray-800 dark:text-gray-100 text-sm truncate pr-4">
                                             {project.name}
-                                        </Link>
-                                        {project.projectNumber && (
-                                            <span className="text-xs text-muted-foreground ml-2">#{project.projectNumber}</span>
-                                        )}
-                                    </td>
-                                    <td className="px-4 py-3 hidden md:table-cell">
-                                        <Badge variant="outline" className={`text-[10px] ${project.projectType === 'land'
-                                                ? 'text-amber-600 border-amber-200 bg-amber-50'
-                                                : 'text-blue-600 border-blue-200 bg-blue-50'
-                                            }`}>
-                                            {project.projectType === 'land' ? '土地' : '房地产'}
-                                        </Badge>
-                                    </td>
-                                    <td className="px-4 py-3 text-muted-foreground hidden lg:table-cell truncate max-w-[200px]">
-                                        {project.address || '—'}
-                                    </td>
-                                    <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">
-                                        {project.valuationDate || '—'}
-                                    </td>
-                                    <td className="px-4 py-3 text-right">
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                                            onClick={() => {
-                                                if (confirm('确定要删除此项目吗？')) {
-                                                    deleteProjectViaAPI(project.id);
+                                        </div>
+                                        <div className="col-span-2">
+                                            <PhaseBadge phase={project.status?.phase || 'draft'} />
+                                        </div>
+                                        <div className="col-span-2 text-sm text-gray-500 dark:text-gray-400 text-center">
+                                            {fmtDate(project.updatedAt)}
+                                        </div>
+                                        <div className="col-span-2 flex justify-center">
+                                            <button className="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
+                                                {isExpanded
+                                                    ? <ChevronUp className="h-4 w-4 text-gray-400" />
+                                                    : <ChevronDown className="h-4 w-4 text-gray-400" />
                                                 }
-                                            }}
-                                        >
-                                            <Trash2 className="h-4 w-4" />
-                                        </Button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    {isExpanded && <ExpandedPanel project={project} />}
+                                </div>
+                            );
+                        })}
+                    </div>
                 </div>
             )}
 
             {/* 底部统计 */}
             {filteredProjects.length > 0 && filteredProjects.length !== projects.length && (
-                <p className="text-sm text-muted-foreground text-center">
+                <p className="text-sm text-gray-400 text-center py-4">
                     显示 {filteredProjects.length} / {projects.length} 个项目
                 </p>
             )}

@@ -233,9 +233,9 @@ export function ValuationWorkbookPage({ projectId, method }: Props) {
         const sel = getCurrentSelection();
         if (sel) {
             setCurrentSelection(sel);
-            toast.success(`Captured: ${sel.sheetName}!${rcToA1(sel.r, sel.c)}`);
+            toast.success(`已捕获: ${sel.sheetName}!${rcToA1(sel.r, sel.c)}`);
         } else {
-            toast.error('No valid cell selected.');
+            toast.error('未选中有效单元格');
         }
     }, []);
 
@@ -431,16 +431,16 @@ export function ValuationWorkbookPage({ projectId, method }: Props) {
             <div className="flex h-full w-full items-center justify-center bg-gray-50">
                 <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
                 <span className="ml-2 text-sm text-gray-500">
-                    {isLoadingProject ? 'Loading Project...' : `Loading ${method}...`}
+                    {isLoadingProject ? '加载项目中...' : `加载 ${method} 中...`}
                 </span>
             </div>
         );
     }
 
-    if (!isMounted) return <div className="p-8 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading...</div>;
+    if (!isMounted) return <div className="p-8 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> 加载中...</div>;
 
     if (!safeData || !safeData[0]) {
-        return <div className="p-8"><Loader2 className="h-4 w-4 animate-spin" /> Init...</div>;
+        return <div className="p-8"><Loader2 className="h-4 w-4 animate-spin" /> 初始化中...</div>;
     }
 
     // DOM 容器 ID 按 method 隔离，确保互不干扰
@@ -452,7 +452,7 @@ export function ValuationWorkbookPage({ projectId, method }: Props) {
             <div className="flex flex-wrap items-center justify-between gap-2 p-2 border-b bg-white shrink-0 z-20 min-h-[50px] min-w-0">
                 <div className="flex items-center gap-2">
                     <Button variant="outline" size="sm" onClick={() => setFieldManagerOpen(true)}>
-                        <TableProperties className="h-4 w-4 mr-2 text-blue-600" /> Field Manager
+                        <TableProperties className="h-4 w-4 mr-2 text-blue-600" /> 字段管理器
                     </Button>
                     <div className="hidden sm:flex items-center border rounded-md shadow-sm shrink-0">
                         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleScroll('left')}>
@@ -475,12 +475,12 @@ export function ValuationWorkbookPage({ projectId, method }: Props) {
 
                     <Button variant="outline" size="sm" onClick={handleExportExcel} className="h-8">
                         <Download className="h-3.5 w-3.5 mr-2" />
-                        Export Excel
+                        导出 Excel
                     </Button>
 
                     <Button variant="default" size="sm" onClick={handleSaveAndExtract} className="h-8 bg-black text-white hover:bg-slate-800">
                         <Save className="h-3.5 w-3.5 mr-2" />
-                        Save
+                        保存
                     </Button>
                 </div>
             </div>

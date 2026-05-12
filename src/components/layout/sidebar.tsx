@@ -18,9 +18,9 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-    { href: '/projects', label: 'Projects', icon: Building2 },
-    { href: '/admin', label: 'System Admin', icon: Shield, visibleRoles: ['admin', 'manager', 'reviewer'] },
-    { href: '/settings', label: 'Settings', icon: Settings },
+    { href: '/projects', label: '项目管理', icon: Building2 },
+    { href: '/admin', label: '系统管理', icon: Shield, visibleRoles: ['admin', 'manager', 'reviewer'] },
+    { href: '/settings', label: '设置', icon: Settings },
 ];
 
 // ============================================================
@@ -96,7 +96,7 @@ function SidebarContent({
                     'text-xs text-muted-foreground',
                     collapsed ? 'text-center' : 'text-center',
                 )}>
-                    {collapsed ? 'v0.1' : 'SmartVal MVP v0.1'}
+                    {collapsed ? 'v0.1' : 'SmartVal v0.1'}
                 </p>
             </div>
         </div>

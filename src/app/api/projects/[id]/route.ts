@@ -45,6 +45,7 @@ export const PATCH = withAuth(async (
         'propertyType', 'gfa', 'address', 'valuationMethods',
         'salesAnchors', 'salesResult', 'extractedMetrics',
         'customFields', 'templateId', 'reportContent', 'status',
+        'basicInfo',
     ];
 
     const patch: Record<string, any> = {};

@@ -109,4 +109,11 @@ CREATE TABLE IF NOT EXISTS login_failures (
 export function initSchema(): void {
     const db = getDb();
     db.exec(TABLES_SQL);
+    // 增量迁移 — 若列已存在则跳过
+    const migrations = [
+        `ALTER TABLE projects ADD COLUMN basic_info TEXT NOT NULL DEFAULT '{}'`,
+    ];
+    for (const sql of migrations) {
+        try { db.exec(sql); } catch { /* 列已存在 */ }
+    }
 }

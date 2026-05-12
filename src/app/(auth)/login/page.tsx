@@ -76,7 +76,7 @@ export default function LoginPage() {
                                 id="username"
                                 value={username}
                                 onChange={(e) => { setUsername(e.target.value); setErrors((p) => ({ ...p, username: undefined })); }}
-                                placeholder="letters + numbers, min 6"
+                                placeholder="字母+数字，至少6位"
                                 autoComplete="username"
                                 autoFocus
                             />
@@ -89,7 +89,7 @@ export default function LoginPage() {
                                 type="password"
                                 value={password}
                                 onChange={(e) => { setPassword(e.target.value); setErrors((p) => ({ ...p, password: undefined })); }}
-                                placeholder="min 6 characters"
+                                placeholder="至少6个字符"
                                 autoComplete="current-password"
                             />
                             {errors.password && <p className="text-xs text-red-500">{errors.password}</p>}

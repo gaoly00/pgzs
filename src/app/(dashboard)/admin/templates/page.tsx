@@ -260,7 +260,7 @@ function TemplateManagementContent() {
                             </div>
                             <div>
                                 <h2 className="text-base font-bold">Excel 工作簿模板</h2>
-                                <p className="text-[11px] text-muted-foreground">比较法 Sales Comp 母板模板</p>
+                                <p className="text-[11px] text-muted-foreground">比较法母板模板</p>
                             </div>
                         </div>
 

@@ -3,15 +3,12 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import type {
     Project,
     CreateProjectInput,
-    SalesCompCase,
-    CostItem,
+    BasicInfo,
     Conclusion,
     ValuationMethodKey,
     SalesAnchor,
     CustomFieldDef,
 } from '@/types';
-import { DEFAULT_COST_ITEM_NAMES } from '@/types';
-import { generateId } from '@/lib/id';
 import { getCellValue, getCellNumberValue } from '@/lib/excel-utils';
 import { STANDARD_FIELDS } from '@/lib/valuation-schema';
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/lib/api-client';
@@ -38,16 +35,10 @@ interface SmartValState {
     // ---- Actions ----
     createProjectViaAPI: (data: CreateProjectInput) => Promise<string>;
     deleteProjectViaAPI: (id: string) => Promise<boolean>;
-    deleteProject: (id: string) => void;
     updateProject: (id: string, patch: Partial<Pick<Project, 'name' | 'projectNumber' | 'projectType' | 'valuationDate' | 'propertyType' | 'gfa' | 'address'>>) => void;
     updateValuationMethods: (projectId: string, methods: ValuationMethodKey[]) => void;
 
-    // Sales Comp (Legacy — kept for backward compat)
-    addSalesCompCase: (projectId: string) => void;
-    updateSalesCompCase: (projectId: string, caseId: string, patch: Partial<Omit<SalesCompCase, 'id'>>) => void;
-    deleteSalesCompCase: (projectId: string, caseId: string) => void;
-
-    // Sales Comp (FortuneSheet — Field Manager & Hybrid Storage)
+    // FortuneSheet Hybrid Storage
     bindAnchor: (projectId: string, fieldKey: string, anchor: SalesAnchor) => void;
     unbindAnchor: (projectId: string, fieldKey: string) => void;
     updateSheetData: (projectId: string, sheetType: string, data: any) => void;
@@ -63,13 +54,11 @@ interface SmartValState {
      */
     extractMetricsFromData: (projectId: string, data: any) => void;
 
-    // Cost
-    addCostItem: (projectId: string) => void;
-    updateCostItem: (projectId: string, itemId: string, patch: Partial<Omit<CostItem, 'id'>>) => void;
-    deleteCostItem: (projectId: string, itemId: string) => void;
-
     // Conclusion
     updateConclusion: (projectId: string, patch: Partial<Conclusion>) => void;
+
+    // BasicInfo
+    updateBasicInfo: (projectId: string, patch: Partial<BasicInfo>) => void;
 
     // Report
     saveReportContent: (projectId: string, htmlContent: string) => void;
@@ -83,25 +72,6 @@ interface SmartValState {
 // Helpers
 // ============================================================
 
-function createDefaultSalesCompCases(): SalesCompCase[] {
-    return Array.from({ length: 3 }, () => ({
-        id: generateId(),
-        caseName: '',
-        transactionDate: '',
-        unitPrice: null,
-        area: null,
-        adjustedPrice: null,
-        weight: null,
-    }));
-}
-
-function createDefaultCostItems(): CostItem[] {
-    return DEFAULT_COST_ITEM_NAMES.map((name) => ({
-        id: generateId(),
-        name,
-        amount: null,
-    }));
-}
 
 function setDirty(project: Project): Project {
     return {
@@ -183,6 +153,7 @@ export const useSmartValStore = create<SmartValState>()(
                         extractedMetrics: serverProject.extractedMetrics ?? {},
                         customFields: serverProject.customFields ?? [],
                         status: serverProject.status ?? { isDirty: false, reportGeneratedAt: null },
+                        basicInfo: serverProject.basicInfo ?? {},
                     };
                     set((state) => ({
                         projects: [...state.projects, fullProject],
@@ -190,13 +161,6 @@ export const useSmartValStore = create<SmartValState>()(
                     return fullProject.id;
                 }
                 throw new Error(!result.ok ? result.error : '创建项目失败');
-            },
-
-            // ---- Delete Project (本地缓存清理) ----
-            deleteProject: (id) => {
-                set((state) => ({
-                    projects: state.projects.filter((p) => p.id !== id),
-                }));
             },
 
             // ---- Delete Project (API + 本地缓存同步) ----
@@ -225,53 +189,6 @@ export const useSmartValStore = create<SmartValState>()(
                 set((state) => ({
                     projects: updateProjectInList(state.projects, projectId, (p) =>
                         setDirty({ ...p, valuationMethods: methods }),
-                    ),
-                }));
-            },
-
-            // ---- Sales Comp Cases (Legacy) ----
-            addSalesCompCase: (projectId) => {
-                set((state) => ({
-                    projects: updateProjectInList(state.projects, projectId, (p) =>
-                        setDirty({
-                            ...p,
-                            salesCompCases: [
-                                ...(p.salesCompCases ?? []),
-                                {
-                                    id: generateId(),
-                                    caseName: '',
-                                    transactionDate: '',
-                                    unitPrice: null,
-                                    area: null,
-                                    adjustedPrice: null,
-                                    weight: null,
-                                },
-                            ],
-                        }),
-                    ),
-                }));
-            },
-
-            updateSalesCompCase: (projectId, caseId, patch) => {
-                set((state) => ({
-                    projects: updateProjectInList(state.projects, projectId, (p) =>
-                        setDirty({
-                            ...p,
-                            salesCompCases: (p.salesCompCases ?? []).map((c) =>
-                                c.id === caseId ? { ...c, ...patch } : c,
-                            ),
-                        }),
-                    ),
-                }));
-            },
-
-            deleteSalesCompCase: (projectId, caseId) => {
-                set((state) => ({
-                    projects: updateProjectInList(state.projects, projectId, (p) =>
-                        setDirty({
-                            ...p,
-                            salesCompCases: (p.salesCompCases ?? []).filter((c) => c.id !== caseId),
-                        }),
                     ),
                 }));
             },
@@ -380,45 +297,6 @@ export const useSmartValStore = create<SmartValState>()(
                 }));
             },
 
-            // ---- Cost Items ----
-            addCostItem: (projectId) => {
-                set((state) => ({
-                    projects: updateProjectInList(state.projects, projectId, (p) =>
-                        setDirty({
-                            ...p,
-                            costItems: [
-                                ...(p.costItems ?? []),
-                                { id: generateId(), name: '', amount: null },
-                            ],
-                        }),
-                    ),
-                }));
-            },
-
-            updateCostItem: (projectId, itemId, patch) => {
-                set((state) => ({
-                    projects: updateProjectInList(state.projects, projectId, (p) =>
-                        setDirty({
-                            ...p,
-                            costItems: (p.costItems ?? []).map((item) =>
-                                item.id === itemId ? { ...item, ...patch } : item,
-                            ),
-                        }),
-                    ),
-                }));
-            },
-
-            deleteCostItem: (projectId, itemId) => {
-                set((state) => ({
-                    projects: updateProjectInList(state.projects, projectId, (p) =>
-                        setDirty({
-                            ...p,
-                            costItems: (p.costItems ?? []).filter((item) => item.id !== itemId),
-                        }),
-                    ),
-                }));
-            },
-
             // ---- Conclusion ----
             updateConclusion: (projectId, patch) => {
                 set((state) => ({
@@ -426,6 +304,18 @@ export const useSmartValStore = create<SmartValState>()(
                         setDirty({
                             ...p,
                             conclusion: { ...(p.conclusion ?? { selectedMethod: 'salesComp' as const, manualUnitPrice: null, manualReason: '' }), ...patch },
+                        }),
+                    ),
+                }));
+            },
+
+            // ---- BasicInfo ----
+            updateBasicInfo: (projectId, patch) => {
+                set((state) => ({
+                    projects: updateProjectInList(state.projects, projectId, (p) =>
+                        setDirty({
+                            ...p,
+                            basicInfo: { ...(p.basicInfo || {}), ...patch },
                         }),
                     ),
                 }));

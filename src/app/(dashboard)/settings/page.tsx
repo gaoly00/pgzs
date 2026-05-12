@@ -44,7 +44,7 @@ export default function SettingsPage() {
     return (
         <div className="space-y-6">
             <div>
-                <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+                <h1 className="text-2xl font-bold tracking-tight">设置</h1>
                 <p className="text-muted-foreground text-sm">个人设置与账号管理</p>
             </div>
 
@@ -138,7 +138,7 @@ export default function SettingsPage() {
                                 <Construction className="h-6 w-6 text-muted-foreground" />
                             </div>
                             <div>
-                                <CardTitle className="text-lg">更多设置 (Coming Soon)</CardTitle>
+                                <CardTitle className="text-lg">更多设置（即将推出）</CardTitle>
                                 <CardDescription>个人偏好、通知等功能开发中</CardDescription>
                             </div>
                         </div>

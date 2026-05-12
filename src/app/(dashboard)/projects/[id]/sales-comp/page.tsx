@@ -1,11 +1,10 @@
 'use client';
 
 import { use } from 'react';
-import { ValuationWorkbookPage } from '@/components/excel/ValuationWorkbookPage';
+import { MarketApproachConsole } from '@/components/sales-comp/MarketApproachConsole';
 
 /**
- * 比较法页面 — 统一使用 ValuationWorkbookPage，data 隔离到 sheetData['sales-comp']
- * 与其他方法页面一致：无数据时直接渲染空白 FortuneSheet
+ * 比较法页面 — 比较法总控台（定性评级推导定量结果）
  */
 export default function SalesCompPage({
     params,
@@ -16,7 +15,7 @@ export default function SalesCompPage({
     return (
         <div className="flex flex-col h-full w-full max-w-full min-w-0 overflow-hidden">
             <div className="flex-1 min-h-0 w-full min-w-0 overflow-hidden">
-                <ValuationWorkbookPage projectId={id} method="sales-comp" />
+                <MarketApproachConsole projectId={id} />
             </div>
         </div>
     );

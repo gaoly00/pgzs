@@ -82,6 +82,14 @@ export function FieldManagerDrawer({
 
     const categories: string[] = ['Results', 'Subject', 'Comparables', 'Other', 'Custom'];
 
+    const CATEGORY_LABELS: Record<string, string> = {
+        Results: '结果',
+        Subject: '估价对象',
+        Comparables: '可比案例',
+        Other: '其他',
+        Custom: '自定义',
+    };
+
     const toggleCategory = (cat: string) => {
         const next = new Set(collapsedCategories);
         if (next.has(cat)) next.delete(cat);
@@ -95,7 +103,7 @@ export function FieldManagerDrawer({
         const sel = getCurrentSelection();
 
         if (!sel) {
-            toast.error("Please click a cell in the spreadsheet first.");
+            toast.error("请先在工作表中点击一个单元格");
             return;
         }
 
@@ -113,7 +121,7 @@ export function FieldManagerDrawer({
         // calling onCaptureSelection triggers re-read from ref and updates parent state
         onCaptureSelection();
 
-        toast.success(`Bound to ${sel.sheetName}!${anchor.a1}`);
+        toast.success(`已绑定到 ${sel.sheetName}!${anchor.a1}`);
     };
 
     const handleUnbind = (fieldKey: string) => {
@@ -136,28 +144,28 @@ export function FieldManagerDrawer({
 
         setCustomLabel('');
         setIsAddingCustom(false);
-        toast.success("Custom field added");
+        toast.success("自定义字段已添加");
     };
 
     const handleRemoveCustomField = (key: string) => {
         removeCustomField(projectId, key);
-        toast.success("Custom field removed");
+        toast.success("自定义字段已移除");
     };
 
     const selectionA1 = currentSelection ? rcToA1(currentSelection.r, currentSelection.c) : 'None';
     const selectionLabel = currentSelection
         ? `${currentSelection.sheetName}!${selectionA1}`
-        : 'No selection captured';
+        : '未捕获选区';
 
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
             <SheetContent className="w-[400px] sm:w-[500px] h-full max-h-screen overflow-hidden flex flex-col p-0 gap-0">
                 <SheetHeader className="px-6 py-4 border-b bg-muted/10 shrink-0">
                     <SheetTitle className="flex items-center gap-2">
-                        📊 Field Manager
+                        📊 字段管理器
                     </SheetTitle>
                     <SheetDescription>
-                        Bind cells to standard or custom fields.
+                        将单元格绑定到标准或自定义字段。
                     </SheetDescription>
                 </SheetHeader>
 
@@ -167,7 +175,7 @@ export function FieldManagerDrawer({
                     <div className="flex items-center justify-between gap-4 p-3 bg-slate-50 dark:bg-slate-900 rounded-lg border">
                         <div className="flex flex-col gap-1">
                             <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">
-                                Current Selection
+                                当前选区
                             </span>
                             <div className="flex items-center gap-2">
                                 <span className={cn(
@@ -183,10 +191,10 @@ export function FieldManagerDrawer({
                             size="sm"
                             onClick={onCaptureSelection}
                             className="shrink-0 h-8"
-                            title="Update current selection from spreadsheet"
+                            title="从工作表更新当前选区"
                         >
                             <MousePointerClick className="mr-2 h-3.5 w-3.5" />
-                            {currentSelection ? 'Re-Capture' : 'Capture Cell'}
+                            {currentSelection ? '重新捕获' : '捕获单元格'}
                         </Button>
                     </div>
 
@@ -195,7 +203,7 @@ export function FieldManagerDrawer({
                         <div className="relative flex-1">
                             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                             <Input
-                                placeholder="Search fields..."
+                                placeholder="搜索字段..."
                                 className="pl-9 h-9"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -206,7 +214,7 @@ export function FieldManagerDrawer({
                             size="icon"
                             className="h-9 w-9 shrink-0"
                             onClick={() => setIsAddingCustom(true)}
-                            title="Add Custom Field"
+                            title="添加自定义字段"
                         >
                             <Plus className="h-4 w-4" />
                         </Button>
@@ -223,12 +231,12 @@ export function FieldManagerDrawer({
                                 return (
                                     <div key={cat} className="space-y-2">
                                         <div className="flex items-center gap-2 p-1">
-                                            <h3 className="font-semibold text-sm">Custom Fields</h3>
+                                            <h3 className="font-semibold text-sm">自定义字段</h3>
                                         </div>
                                         <div className="p-4 border border-dashed rounded-lg text-center">
-                                            <p className="text-sm text-muted-foreground mb-2">No custom fields yet.</p>
+                                            <p className="text-sm text-muted-foreground mb-2">暂无自定义字段。</p>
                                             <Button variant="outline" size="sm" onClick={() => setIsAddingCustom(true)}>
-                                                <Plus className="h-3 w-3 mr-1" /> Add Field
+                                                <Plus className="h-3 w-3 mr-1" /> 添加字段
                                             </Button>
                                         </div>
                                     </div>
@@ -245,7 +253,7 @@ export function FieldManagerDrawer({
                                     onClick={() => toggleCategory(cat)}
                                 >
                                     {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                                    <h3 className="font-semibold text-sm">{cat == 'Custom' ? 'Custom Fields' : cat}</h3>
+                                    <h3 className="font-semibold text-sm">{CATEGORY_LABELS[cat] ?? cat}</h3>
                                     <Badge variant="outline" className="ml-auto text-xs h-5">
                                         {fields.length}
                                     </Badge>
@@ -276,7 +284,7 @@ export function FieldManagerDrawer({
                                                                 <span className="text-xs text-muted-foreground flex items-center gap-1">
                                                                     {field.valueType === 'number' ? '#' : 'Aa'}
                                                                     {isCustom && (
-                                                                        <span className="bg-purple-100 text-purple-600 px-1 rounded text-[10px] dark:bg-purple-900 dark:text-purple-300">Custom</span>
+                                                                        <span className="bg-purple-100 text-purple-600 px-1 rounded text-[10px] dark:bg-purple-900 dark:text-purple-300">自定义</span>
                                                                     )}
                                                                 </span>
                                                             </div>
@@ -360,19 +368,19 @@ export function FieldManagerDrawer({
                 {isAddingCustom && (
                     <div className="absolute inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-6 animate-in fade-in zoom-in-95 duration-200">
                         <div className="bg-background border rounded-lg shadow-xl w-full max-w-sm p-4 space-y-4">
-                            <h3 className="font-semibold text-lg">Add Custom Field</h3>
+                            <h3 className="font-semibold text-lg">添加自定义字段</h3>
                             <div className="space-y-3">
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium">Field Label</label>
+                                    <label className="text-xs font-medium">字段名称</label>
                                     <Input
                                         value={customLabel}
                                         onChange={e => setCustomLabel(e.target.value)}
-                                        placeholder="e.g. Noise Coefficient"
+                                        placeholder="例如：噪音系数"
                                         autoFocus
                                     />
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium">Type</label>
+                                    <label className="text-xs font-medium">类型</label>
                                     <div className="flex gap-2">
                                         <Button
                                             variant={customType === 'number' ? 'default' : 'outline'}
@@ -380,7 +388,7 @@ export function FieldManagerDrawer({
                                             className="flex-1"
                                             onClick={() => setCustomType('number')}
                                         >
-                                            # Number
+                                            # 数值
                                         </Button>
                                         <Button
                                             variant={customType === 'text' ? 'default' : 'outline'}
@@ -388,14 +396,14 @@ export function FieldManagerDrawer({
                                             className="flex-1"
                                             onClick={() => setCustomType('text')}
                                         >
-                                            Aa Text
+                                            Aa 文本
                                         </Button>
                                     </div>
                                 </div>
                             </div>
                             <div className="flex justify-end gap-2 pt-2">
-                                <Button variant="ghost" onClick={() => setIsAddingCustom(false)}>Cancel</Button>
-                                <Button onClick={handleAddCustomField}>Add Field</Button>
+                                <Button variant="ghost" onClick={() => setIsAddingCustom(false)}>取消</Button>
+                                <Button onClick={handleAddCustomField}>添加字段</Button>
                             </div>
                         </div>
                     </div>
@@ -403,11 +411,11 @@ export function FieldManagerDrawer({
 
                 <SheetFooter className="p-4 border-t bg-background shrink-0 gap-2 flex-col sm:flex-row">
                     <p className="text-[10px] text-muted-foreground mr-auto text-center sm:text-left w-full sm:w-auto mt-2 sm:mt-0 order-2 sm:order-1">
-                        * Values update only after Save & Extract.
+                        * 数值仅在保存并提取后更新。
                     </p>
                     <Button onClick={onSaveAndExtract} className="w-full sm:w-auto order-1 sm:order-2">
                         <Save className="mr-2 h-4 w-4" />
-                        Save & Extract
+                        保存并提取
                     </Button>
                 </SheetFooter>
             </SheetContent>

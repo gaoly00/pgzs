@@ -3,7 +3,7 @@
 import { useState, useEffect, use } from 'react';
 import Link from 'next/link';
 import { useSmartValStore } from '@/store';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -54,8 +54,8 @@ const moduleCards: {
         {
             key: 'basic-info',
             methodKey: null,
-            label: 'Basic Information',
-            description: '基础信息 — 项目核心信息管理',
+            label: '基础信息',
+            description: '项目核心信息管理',
             icon: Building2,
             gradient: 'from-gray-500 to-slate-500',
             shadow: 'shadow-gray-500/20',
@@ -64,8 +64,8 @@ const moduleCards: {
         {
             key: 'sales-comp',
             methodKey: 'sales-comp',
-            label: 'Sales Comparison',
-            description: '比较法 — 通过可比案例估算价值',
+            label: '比较法',
+            description: '通过可比案例估算价值',
             icon: BarChart3,
             gradient: 'from-blue-500 to-cyan-500',
             shadow: 'shadow-blue-500/20',
@@ -73,8 +73,8 @@ const moduleCards: {
         {
             key: 'cost',
             methodKey: 'cost-approach',
-            label: 'Cost Approach',
-            description: '成本法 — 基于重建成本估算价值',
+            label: '成本法',
+            description: '基于重建成本估算价值',
             icon: Calculator,
             gradient: 'from-emerald-500 to-teal-500',
             shadow: 'shadow-emerald-500/20',
@@ -82,8 +82,8 @@ const moduleCards: {
         {
             key: 'income',
             methodKey: 'income-approach',
-            label: 'Income Approach',
-            description: '收益法 — 基于收益能力估算价值',
+            label: '收益法',
+            description: '基于收益能力估算价值',
             icon: TrendingUp,
             gradient: 'from-amber-500 to-yellow-500',
             shadow: 'shadow-amber-500/20',
@@ -91,8 +91,8 @@ const moduleCards: {
         {
             key: 'hypothetical-dev',
             methodKey: 'hypothetical-dev',
-            label: 'Hypothetical Development',
-            description: '假设开发法 — 基于开发潜力估算价值',
+            label: '假设开发法',
+            description: '基于开发潜力估算价值',
             icon: Landmark,
             gradient: 'from-pink-500 to-rose-500',
             shadow: 'shadow-pink-500/20',
@@ -101,7 +101,7 @@ const moduleCards: {
         {
             key: 'benchmark-land-price',
             methodKey: 'benchmark-land-price',
-            label: 'Benchmark Land Price',
+            label: '公示地价系数修正法',
             description: '公示地价系数修正法',
             icon: MapPin,
             gradient: 'from-indigo-500 to-purple-500',
@@ -110,7 +110,7 @@ const moduleCards: {
         {
             key: 'residual-method',
             methodKey: 'residual-method',
-            label: 'Residual Method',
+            label: '剩余法',
             description: '剩余法',
             icon: Ruler,
             gradient: 'from-rose-500 to-red-500',
@@ -119,8 +119,8 @@ const moduleCards: {
         {
             key: 'land-sales-comp', // Route? Might be same as 'sales-comp' but different logic? Using separate key for now.
             methodKey: 'land-sales-comp',
-            label: 'Market Comparison (Land)',
-            description: '市场比较法 (土地)',
+            label: '市场比较法（土地）',
+            description: '土地市场比较法',
             icon: BarChart3,
             gradient: 'from-blue-500 to-cyan-500',
             shadow: 'shadow-blue-500/20',
@@ -128,7 +128,7 @@ const moduleCards: {
         {
             key: 'land-income',
             methodKey: 'land-income',
-            label: 'Income Approach (Land)',
+            label: '收益还原法',
             description: '收益还原法',
             icon: TrendingUp,
             gradient: 'from-amber-500 to-yellow-500',
@@ -137,7 +137,7 @@ const moduleCards: {
         {
             key: 'cost-approach-land',
             methodKey: 'cost-approach-land',
-            label: 'Cost Approach (Land)',
+            label: '成本逼近法',
             description: '成本逼近法',
             icon: Calculator,
             gradient: 'from-emerald-500 to-teal-500',
@@ -147,8 +147,8 @@ const moduleCards: {
         {
             key: 'conclusion',
             methodKey: null,
-            label: 'Conclusion',
-            description: '估价结论 — 综合确定最终价值',
+            label: '估价结论',
+            description: '综合确定最终价值',
             icon: CheckCircle2,
             gradient: 'from-violet-500 to-purple-500',
             shadow: 'shadow-violet-500/20',
@@ -156,8 +156,8 @@ const moduleCards: {
         {
             key: 'report',
             methodKey: null,
-            label: 'Report',
-            description: '报告生成 — 锁定数据并生成报告',
+            label: '报告生成',
+            description: '锁定数据并生成报告',
             icon: FileText,
             gradient: 'from-orange-500 to-red-500',
             shadow: 'shadow-orange-500/20',
@@ -209,12 +209,12 @@ export default function ProjectDashboardPage({
         updateProject(project.id, { projectType: editType });
         updateValuationMethods(project.id, editMethods);
         setIsEditOpen(false);
-        toast.success("Project settings updated");
+        toast.success("项目配置已更新");
     };
 
     // Loading state for unwrapped params
     if (!unwrappedParams) {
-        return <div className="p-8 text-center text-muted-foreground">Loading...</div>;
+        return <div className="p-8 text-center text-muted-foreground">加载中...</div>;
     }
 
     if (!project) {
@@ -223,12 +223,12 @@ export default function ProjectDashboardPage({
                 <div className="flex h-20 w-20 items-center justify-center rounded-full bg-red-50 mb-6">
                     <Building2 className="h-10 w-10 text-red-400" />
                 </div>
-                <h2 className="text-xl font-semibold mb-2">Project Not Found</h2>
+                <h2 className="text-xl font-semibold mb-2">项目未找到</h2>
                 <p className="text-muted-foreground mb-6">该项目不存在或已被删除</p>
                 <Link href="/projects">
                     <Button>
                         <ArrowLeft className="mr-2 h-4 w-4" />
-                        Back to Projects
+                        返回项目列表
                     </Button>
                 </Link>
             </div>
@@ -241,12 +241,6 @@ export default function ProjectDashboardPage({
     const visibleCards = moduleCards.filter(
         (mod) => mod.methodKey === null || currentMethods.includes(mod.methodKey),
     );
-
-    // 关键指标提取
-    const metrics = project.extractedMetrics ?? {};
-    const unitPrice = typeof metrics['subject_value_unit'] === 'number' ? metrics['subject_value_unit'] : null;
-    const totalValue = typeof metrics['subject_value_total'] === 'number' ? metrics['subject_value_total'] : null;
-    const gfa = project.gfa;
 
     // 检查每个方法是否有工作簿数据
     const hasSheetData = (method: string): boolean => {
@@ -339,61 +333,11 @@ export default function ProjectDashboardPage({
 
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
-                    {project.status.isDirty ? (
-                        <Badge variant="outline" className="text-amber-600 border-amber-200 bg-amber-50">
-                            数据已变更
-                        </Badge>
-                    ) : (
-                        <Badge variant="outline" className="text-emerald-600 border-emerald-200 bg-emerald-50">
-                            已同步
-                        </Badge>
-                    )}
-                </div>
-            </div>
-
-            {/* 关键指标摘要 */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <Card className="border-blue-100 dark:border-blue-900">
-                    <CardContent className="pt-4 pb-3 px-4">
-                        <p className="text-xs text-muted-foreground">估价单价</p>
-                        <p className="text-xl font-bold text-blue-700 dark:text-blue-400 mt-1">
-                            {unitPrice !== null ? `¥${unitPrice.toLocaleString('zh-CN')}` : '—'}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground">元/㎡</p>
-                    </CardContent>
-                </Card>
-                <Card className="border-emerald-100 dark:border-emerald-900">
-                    <CardContent className="pt-4 pb-3 px-4">
-                        <p className="text-xs text-muted-foreground">估价总价</p>
-                        <p className="text-xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">
-                            {totalValue !== null
-                                ? totalValue >= 10000
-                                    ? `¥${(totalValue / 10000).toFixed(2)}万`
-                                    : `¥${totalValue.toLocaleString('zh-CN')}`
-                                : '—'}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground">元</p>
-                    </CardContent>
-                </Card>
-                <Card className="border-slate-100 dark:border-slate-800">
-                    <CardContent className="pt-4 pb-3 px-4">
-                        <p className="text-xs text-muted-foreground">建筑面积</p>
-                        <p className="text-xl font-bold mt-1">
-                            {gfa !== null ? `${gfa.toLocaleString('zh-CN')}` : '—'}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground">㎡</p>
-                    </CardContent>
-                </Card>
-                <Card className="border-slate-100 dark:border-slate-800">
-                    <CardContent className="pt-4 pb-3 px-4">
-                        <p className="text-xs text-muted-foreground">估价方法</p>
-                        <p className="text-xl font-bold mt-1">
-                            {currentMethods.length}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground">种方法已启用</p>
-                    </CardContent>
-                </Card>
+                {project.status.isDirty && (
+                    <Badge variant="outline" className="text-amber-600 border-amber-200 bg-amber-50 dark:text-amber-400 dark:border-amber-800 dark:bg-amber-950/50 text-xs">
+                        未保存
+                    </Badge>
+                )}
             </div>
 
             {/* Module Cards */}

@@ -1,13 +1,13 @@
 'use client';
 
 import { use } from 'react';
-import { ValuationWorkbookPage } from '@/components/excel/ValuationWorkbookPage';
+import { ConclusionDashboard } from '@/components/conclusion/ConclusionDashboard';
 
 /**
- * 估价结论页面 — 统一使用 ValuationWorkbookPage
- * 与所有估价方法页面共享相同的工具栏（Field Manager + Save）、
- * FieldManagerDrawer 集成、以及数据隔离机制。
- * 数据存储在 sheetData['conclusion']，与其他方法互不干扰。
+ * 估价结论页面 — 独立的结论仪表盘
+ *
+ * 自动汇总各方法的 extractedMetrics 结果，
+ * 支持选择最终采纳方案和手动输入估价。
  */
 export default function ConclusionPage({
     params,
@@ -18,7 +18,7 @@ export default function ConclusionPage({
     return (
         <div className="flex flex-col h-full w-full max-w-full min-w-0 overflow-hidden">
             <div className="flex-1 min-h-0 w-full min-w-0 overflow-hidden">
-                <ValuationWorkbookPage projectId={id} method="conclusion" />
+                <ConclusionDashboard projectId={id} />
             </div>
         </div>
     );

@@ -199,16 +199,16 @@ export function AutoScanReviewDialog({
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             {isCustom ? (
-                                <Badge variant="secondary" className="bg-purple-100 text-purple-700 border-purple-200">Custom</Badge>
+                                <Badge variant="secondary" className="bg-purple-100 text-purple-700 border-purple-200">自定义</Badge>
                             ) : (
-                                <Badge variant="secondary" className="bg-blue-100 text-blue-700 border-blue-200">Standard</Badge>
+                                <Badge variant="secondary" className="bg-blue-100 text-blue-700 border-blue-200">标准</Badge>
                             )}
                             <span className="font-semibold text-sm">
-                                {isCustom ? `Found: "${firstItem.fieldLabel}"` : firstItem.fieldLabel}
+                                {isCustom ? `发现: "${firstItem.fieldLabel}"` : firstItem.fieldLabel}
                             </span>
                             {isBound && (
                                 <Badge variant="outline" className="text-[10px] px-1 h-4 bg-gray-100 text-gray-600">
-                                    Bound
+                                    已绑定
                                 </Badge>
                             )}
                         </div>

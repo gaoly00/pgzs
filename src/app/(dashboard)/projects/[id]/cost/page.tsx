@@ -1,7 +1,7 @@
 'use client';
 
 import { use } from 'react';
-import { ValuationWorkbookPage } from '@/components/excel/ValuationWorkbookPage';
+import { CostApproachTable } from '@/components/cost/CostApproachTable';
 
 export default function CostPage({
     params,
@@ -12,7 +12,7 @@ export default function CostPage({
     return (
         <div className="flex flex-col h-full w-full max-w-full min-w-0 overflow-hidden">
             <div className="flex-1 min-h-0 w-full min-w-0 overflow-hidden">
-                <ValuationWorkbookPage projectId={id} method="cost-approach" />
+                <CostApproachTable projectId={id} />
             </div>
         </div>
     );

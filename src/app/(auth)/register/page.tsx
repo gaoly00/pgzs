@@ -77,7 +77,7 @@ export default function RegisterPage() {
                                 id="username"
                                 value={username}
                                 onChange={(e) => { setUsername(e.target.value); setErrors((p) => ({ ...p, username: undefined })); }}
-                                placeholder="letters + numbers, min 6"
+                                placeholder="字母+数字，至少6位"
                                 autoComplete="username"
                                 autoFocus
                             />
@@ -90,7 +90,7 @@ export default function RegisterPage() {
                                 type="password"
                                 value={password}
                                 onChange={(e) => { setPassword(e.target.value); setErrors((p) => ({ ...p, password: undefined })); }}
-                                placeholder="min 6 characters"
+                                placeholder="至少6个字符"
                                 autoComplete="new-password"
                             />
                             {errors.password && <p className="text-xs text-red-500">{errors.password}</p>}
@@ -102,7 +102,7 @@ export default function RegisterPage() {
                                 type="password"
                                 value={confirmPassword}
                                 onChange={(e) => { setConfirmPassword(e.target.value); setErrors((p) => ({ ...p, confirm: undefined })); }}
-                                placeholder="re-enter password"
+                                placeholder="再次输入密码"
                                 autoComplete="new-password"
                             />
                             {errors.confirm && <p className="text-xs text-red-500">{errors.confirm}</p>}

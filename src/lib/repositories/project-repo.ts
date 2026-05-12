@@ -29,6 +29,7 @@ function rowToProject(r: any): SharedProject {
         templateId: r.template_id || undefined,
         reportContent: r.report_content || undefined,
         status: JSON.parse(r.status || '{}'),
+        basicInfo: JSON.parse(r.basic_info || '{}'),
         createdBy: r.created_by,
         createdAt: r.created_at,
         updatedAt: r.updated_at,
@@ -53,9 +54,9 @@ export function createProject(tenantId: string, project: ServerProject): void {
     db.prepare(
         `INSERT INTO projects (id, tenant_id, name, project_number, project_type, valuation_date,
          property_type, gfa, address, valuation_methods, sales_anchors, sales_result,
-         extracted_metrics, custom_fields, template_id, report_content, status,
+         extracted_metrics, custom_fields, template_id, report_content, status, basic_info,
          created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
         project.id, tenantId, project.name, project.projectNumber || null,
         project.projectType, project.valuationDate, project.propertyType,
@@ -67,6 +68,7 @@ export function createProject(tenantId: string, project: ServerProject): void {
         JSON.stringify(project.customFields),
         project.templateId || null, project.reportContent || null,
         JSON.stringify(project.status),
+        JSON.stringify(project.basicInfo || {}),
         project.createdBy, project.createdAt, project.updatedAt,
     );
 }
@@ -88,7 +90,7 @@ export function updateProject(tenantId: string, projectId: string, patch: Partia
         `UPDATE projects SET name=?, project_number=?, project_type=?, valuation_date=?,
          property_type=?, gfa=?, address=?, valuation_methods=?, sales_anchors=?,
          sales_result=?, extracted_metrics=?, custom_fields=?, template_id=?,
-         report_content=?, status=?, updated_at=?
+         report_content=?, status=?, basic_info=?, updated_at=?
          WHERE id=? AND tenant_id=?`
     ).run(
         merged.name, merged.projectNumber || null, merged.projectType,
@@ -99,7 +101,9 @@ export function updateProject(tenantId: string, projectId: string, patch: Partia
         JSON.stringify(merged.extractedMetrics),
         JSON.stringify(merged.customFields),
         merged.templateId || null, merged.reportContent || null,
-        JSON.stringify(merged.status), merged.updatedAt,
+        JSON.stringify(merged.status),
+        JSON.stringify(merged.basicInfo || {}),
+        merged.updatedAt,
         projectId, tenantId,
     );
 

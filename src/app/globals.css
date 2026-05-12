@@ -160,6 +160,10 @@
 }
 
 /* LOCK BODY: No page scrollbars allowed */
+html {
+  font-size: 20px;
+}
+
 html,
 body {
   width: 100%;
