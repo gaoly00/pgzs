@@ -25,3 +25,16 @@ export function formatCurrency(value: number): string {
         maximumFractionDigits: 2,
     });
 }
+
+/**
+ * Parse a percentage string to a decimal number.
+ * "8.2%" / "8.2" / "" → 0.082 / 0.082 / 0
+ */
+export function parsePercent(raw: string): number {
+    const trimmed = raw.trim();
+    if (!trimmed) return 0;
+    const cleaned = trimmed.replace('%', '').trim();
+    const n = parseFloat(cleaned);
+    if (isNaN(n)) return 0;
+    return n / 100;
+}

@@ -1,51 +1,87 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { ShieldCheck, UserCog, ArrowRight, User, LogOut, Construction } from 'lucide-react';
+import { ShieldCheck, UserCog, ArrowRight, User, LogOut, FileText, Upload, Trash2, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { apiGet, apiPost } from '@/lib/api-client';
 
+const TEMPLATE_TYPES = [
+    { key: 'market_value', label: '市场价值' },
+    { key: 'market_rent', label: '市场租金' },
+    { key: 'tax_assessment', label: '课税评估' },
+] as const;
+
 export default function SettingsPage() {
     const router = useRouter();
     const [user, setUser] = useState<{ username: string; role?: string } | null>(null);
+    const [templateType, setTemplateType] = useState('market_value');
+    const [templates, setTemplates] = useState<any[]>([]);
+    const [uploading, setUploading] = useState(false);
+    const fileRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
         apiGet<{ username: string; role?: string }>('/api/auth/me')
-            .then(result => {
-                if (result.ok) {
-                    setUser(result.data);
-                }
-                // 401 redirect is handled by apiGet automatically
-            })
-            .catch((err) => {
-                console.error(err);
-            });
+            .then(result => { if (result.ok) setUser(result.data); })
+            .catch((err) => { console.error(err); });
     }, [router]);
+
+    const loadTemplates = useCallback(async () => {
+        const res = await apiGet<{ templates: any[] }>('/api/templates/word');
+        if (res.ok) setTemplates(res.data.templates ?? []);
+    }, []);
+
+    useEffect(() => { loadTemplates(); }, [loadTemplates]);
 
     async function handleLogout() {
         try {
             const result = await apiPost('/api/auth/logout');
-            if (result.ok) {
-                toast.success('已安全退出');
-                router.push('/login');
-                router.refresh();
-            } else {
-                toast.error('退出失败');
-            }
-        } catch (error) {
-            toast.error('网络错误，请重试');
-        }
+            if (result.ok) { toast.success('已安全退出'); router.push('/login'); router.refresh(); }
+            else toast.error('退出失败');
+        } catch { toast.error('网络错误，请重试'); }
     }
 
+    async function handleUpload() {
+        const file = fileRef.current?.files?.[0];
+        if (!file) return;
+        setUploading(true);
+        try {
+            const fd = new FormData();
+            fd.append('file', file);
+            fd.append('templateType', templateType);
+            const res = await fetch('/api/templates/word', { method: 'POST', body: fd });
+            if (res.ok) {
+                toast.success(`模板「${file.name}」上传成功`);
+                fileRef.current!.value = '';
+                loadTemplates();
+            } else {
+                const err = await res.json().catch(() => ({}));
+                toast.error(err.error || '上传失败');
+            }
+        } catch { toast.error('上传失败'); }
+        finally { setUploading(false); }
+    }
+
+    async function handleDelete(id: string, name: string) {
+        if (!confirm(`确定要删除模板「${name}」吗？`)) return;
+        try {
+            const res = await fetch(`/api/templates/word/${id}`, { method: 'DELETE' });
+            if (res.ok) { toast.success('已删除'); loadTemplates(); }
+            else toast.error('删除失败');
+        } catch { toast.error('删除失败'); }
+    }
+
+    const filteredTemplates = templates.filter((t: any) => t.templateType === templateType);
+
     return (
-        <div className="space-y-6">
+        <div className="h-full overflow-auto bg-background">
+            <div className="px-8 py-5 space-y-4">
             <div>
-                <h1 className="text-2xl font-bold tracking-tight">设置</h1>
-                <p className="text-muted-foreground text-sm">个人设置与账号管理</p>
+                <h1 className="page-heading">设置</h1>
+                <p className="page-subheading">个人设置与账号管理</p>
             </div>
 
             <div className="grid gap-6 md:grid-cols-2">
@@ -74,8 +110,7 @@ export default function SettingsPage() {
                             )}
                         </div>
                         <Button variant="outline" onClick={handleLogout} className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30">
-                            <LogOut className="h-4 w-4 mr-2" />
-                            退出登录
+                            <LogOut className="h-4 w-4 mr-2" />退出登录
                         </Button>
                     </CardContent>
                 </Card>
@@ -98,9 +133,7 @@ export default function SettingsPage() {
                             </div>
                         </CardHeader>
                         <CardContent>
-                            <p className="text-sm text-muted-foreground">
-                                定期修改密码可以保护你的账号安全。如果怀疑密码泄露，请立即修改。
-                            </p>
+                            <p className="text-sm text-muted-foreground">定期修改密码可以保护你的账号安全。</p>
                         </CardContent>
                     </Card>
                 </Link>
@@ -123,32 +156,76 @@ export default function SettingsPage() {
                             </div>
                         </CardHeader>
                         <CardContent>
-                            <p className="text-sm text-muted-foreground">
-                                仅限拥有管理员密钥的人员使用，可以强制重置遗忘密码的账号。
-                            </p>
+                            <p className="text-sm text-muted-foreground">仅限拥有管理员密钥的人员使用。</p>
                         </CardContent>
                     </Card>
                 </Link>
+            </div>
 
-                {/* Coming Soon */}
-                <Card className="border-dashed border-slate-300 dark:border-slate-700 md:col-span-2">
-                    <CardHeader>
-                        <div className="flex items-center gap-3">
-                            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800">
-                                <Construction className="h-6 w-6 text-muted-foreground" />
-                            </div>
-                            <div>
-                                <CardTitle className="text-lg">更多设置（即将推出）</CardTitle>
-                                <CardDescription>个人偏好、通知等功能开发中</CardDescription>
-                            </div>
+            {/* 报告模板管理 */}
+            <Card className="shadow-sm border-slate-200 dark:border-slate-800">
+                <CardHeader>
+                    <div className="flex items-center gap-3">
+                        <div className="flex bg-purple-100 dark:bg-purple-950 p-2.5 rounded-full">
+                            <FileText className="h-5 w-5 text-purple-600" />
                         </div>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="text-sm text-muted-foreground">
-                            未来此页面将包含：用户偏好设置、通知配置等个人相关功能。模板管理已迁移至「系统管理」区域。
-                        </p>
-                    </CardContent>
-                </Card>
+                        <div>
+                            <CardTitle className="text-lg">报告模板管理</CardTitle>
+                            <CardDescription>上传公司统一的 Word 报告模板，按业务类型分类。所有项目自动使用对应类型的模板。</CardDescription>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    {/* 类型 Tab */}
+                    <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+                        {TEMPLATE_TYPES.map(t => (
+                            <button
+                                key={t.key}
+                                onClick={() => setTemplateType(t.key)}
+                                className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${
+                                    templateType === t.key
+                                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+                                        : 'text-slate-500 hover:text-slate-700'
+                                }`}
+                            >{t.label}</button>
+                        ))}
+                    </div>
+
+                    {/* 模板列表 */}
+                    <div className="space-y-2">
+                        {filteredTemplates.length === 0 ? (
+                            <p className="text-sm text-muted-foreground py-4 text-center">暂无「{TEMPLATE_TYPES.find(t => t.key === templateType)?.label}」类型的模板</p>
+                        ) : (
+                            filteredTemplates.map((tpl: any) => (
+                                <div key={tpl.id} className="flex items-center justify-between p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                                    <div className="flex items-center gap-3">
+                                        <FileText className="h-4 w-4 text-blue-500" />
+                                        <div>
+                                            <p className="text-sm font-medium">{tpl.name}</p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {tpl.fileName} · {(tpl.fileSizeBytes / 1024).toFixed(1)}KB · {tpl.placeholders?.length || 0} 个占位符
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-400 hover:text-red-600"
+                                        onClick={() => handleDelete(tpl.id, tpl.name)}>
+                                        <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                </div>
+                            ))
+                        )}
+                    </div>
+
+                    {/* 上传 */}
+                    <div className="flex items-center gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <input ref={fileRef} type="file" accept=".docx" className="text-sm text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
+                        <Button size="sm" onClick={handleUpload} disabled={uploading} className="gap-1.5">
+                            {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                            上传
+                        </Button>
+                    </div>
+                </CardContent>
+            </Card>
             </div>
         </div>
     );

@@ -53,6 +53,7 @@ export const GET = withAuth(async () => {
         uploadedAt: r.uploaded_at,
         updatedAt: r.uploaded_at,
         uploadedBy: r.uploaded_by,
+        templateType: r.template_type || 'market_value',
     }));
     return NextResponse.json({ templates });
 });
@@ -106,13 +107,15 @@ export const POST = withAuth(async (request: NextRequest, session) => {
             );
         }
 
+        const templateType = formData.get('templateType') as string || 'market_value';
+
         // 写入 SQLite
         const db = getDb();
         const now = new Date().toISOString();
         db.prepare(
-            `INSERT INTO word_templates (id, name, original_name, size, placeholders, uploaded_by, uploaded_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`
-        ).run(templateId, file.name.replace('.docx', ''), file.name, file.size, JSON.stringify(placeholders), session.username, now);
+            `INSERT INTO word_templates (id, name, original_name, size, placeholders, template_type, uploaded_by, uploaded_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(templateId, file.name.replace('.docx', ''), file.name, file.size, JSON.stringify(placeholders), templateType, session.username, now);
 
         const meta = {
             id: templateId,
@@ -123,6 +126,7 @@ export const POST = withAuth(async (request: NextRequest, session) => {
             uploadedAt: now,
             updatedAt: now,
             uploadedBy: session.username,
+            templateType,
         };
 
         console.log(`[word-templates] 上传成功: ${meta.name} (${placeholders.length} 个占位符), 操作者: ${session.username}`);

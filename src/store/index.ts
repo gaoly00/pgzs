@@ -55,7 +55,7 @@ interface SmartValState {
     extractMetricsFromData: (projectId: string, data: any) => void;
 
     // Conclusion
-    updateConclusion: (projectId: string, patch: Partial<Conclusion>) => void;
+    updateConclusion: (projectId: string, patch: any) => void;
 
     // BasicInfo
     updateBasicInfo: (projectId: string, patch: Partial<BasicInfo>) => void;
@@ -298,12 +298,13 @@ export const useSmartValStore = create<SmartValState>()(
             },
 
             // ---- Conclusion ----
-            updateConclusion: (projectId, patch) => {
+            updateConclusion: (projectId, patch: any) => {
                 set((state) => ({
                     projects: updateProjectInList(state.projects, projectId, (p) =>
                         setDirty({
                             ...p,
                             conclusion: { ...(p.conclusion ?? { selectedMethod: 'salesComp' as const, manualUnitPrice: null, manualReason: '' }), ...patch },
+                            ...(patch.salesResult ? { salesResult: { ...p.salesResult, ...patch.salesResult } } : {}),
                         }),
                     ),
                 }));

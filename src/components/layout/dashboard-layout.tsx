@@ -58,18 +58,13 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                 `}
             >
                 {/* 顶部栏 */}
-                <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border bg-background/80 backdrop-blur-md px-4 md:px-6 shrink-0">
-                    {/* 移动端：汉堡菜单按钮 */}
+                <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border bg-card px-4 md:px-6 shrink-0 shadow-[0_1px_4px_rgba(0,0,0,0.04)]">
                     <MobileMenuButton onClick={() => setMobileOpen(true)} />
-                    {/* 面包屑 */}
                     <Breadcrumbs />
                 </header>
 
-                {/* 页面内容 */}
-                <main className="flex-1 min-w-0 overflow-auto">
-                    <div className="p-4">
-                        {children}
-                    </div>
+                <main className="flex-1 min-w-0 overflow-auto bg-background pl-2">
+                    {children}
                 </main>
             </div>
         </div>

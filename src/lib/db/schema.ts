@@ -112,6 +112,7 @@ export function initSchema(): void {
     // 增量迁移 — 若列已存在则跳过
     const migrations = [
         `ALTER TABLE projects ADD COLUMN basic_info TEXT NOT NULL DEFAULT '{}'`,
+        `ALTER TABLE word_templates ADD COLUMN template_type TEXT NOT NULL DEFAULT 'market_value'`,
     ];
     for (const sql of migrations) {
         try { db.exec(sql); } catch { /* 列已存在 */ }

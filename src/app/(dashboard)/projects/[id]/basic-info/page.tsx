@@ -246,10 +246,10 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
   }
 
   return (
-    <div className="bg-[#FBFBFC] font-sans text-slate-900 antialiased selection:bg-indigo-100">
+    <div className="h-full overflow-auto bg-background font-sans text-foreground antialiased">
 
       {/* ── Sticky Header ── */}
-      <header className="sticky top-0 z-50 w-full border-b border-slate-200/60 bg-white/80 backdrop-blur-md px-6 py-3">
+      <header className="sticky top-0 z-50 w-full border-b border-border bg-card/90 backdrop-blur-md px-6 py-3">
         <div className="flex w-full items-center justify-end gap-3">
           {undoCount > 0 && (
             <button
@@ -286,14 +286,13 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
       </header>
 
       {/* ── Body ── */}
-      <div className="w-full px-6 py-10 space-y-24 pb-32">
+      <div className="px-8 py-5 space-y-8">
 
         {/* ====== Section 1: 项目信息 ====== */}
-        <section className="space-y-8">
-          <div className="border-b border-slate-100 pb-4">
-            <h2 className="text-xl font-black tracking-tighter">项目信息</h2>
-            <p className="mt-1 text-xs text-slate-500">设定项目的基本属性，系统将根据此信息自动适配计算模型。</p>
-          </div>
+        <section className="arco-card">
+          <div className="arco-card-body space-y-6">
+            <h2 className="text-base font-semibold text-foreground">项目信息</h2>
+            <p className="text-xs text-muted-foreground -mt-4">设定项目的基本属性，系统将根据此信息自动适配计算模型。</p>
 
           <div className="grid grid-cols-2 gap-8">
             <div className="col-span-2 space-y-2">
@@ -358,14 +357,14 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
             </div>
           </div>
           <SectionExtras sectionKey="project" />
+          </div>
         </section>
 
         {/* ====== Section 2: 委托人信息 ====== */}
-        <section className="space-y-8">
-          <div className="border-b border-slate-100 pb-4">
-            <h2 className="text-xl font-black tracking-tighter">委托人信息</h2>
-            <p className="mt-1 text-xs text-slate-500">填写委托方基本信息，用于报告抬头与联系方式。</p>
-          </div>
+        <section className="arco-card">
+          <div className="arco-card-body space-y-6">
+            <h2 className="text-base font-semibold text-foreground">委托人信息</h2>
+            <p className="text-xs text-muted-foreground -mt-4">填写委托方基本信息，用于报告抬头与联系方式。</p>
           <div className="grid grid-cols-2 gap-8">
             <div className="col-span-2 space-y-2">
               <label className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500">名称 / 姓名</label>
@@ -385,14 +384,14 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
             </div>
           </div>
           <SectionExtras sectionKey="client" />
+          </div>
         </section>
 
         {/* ====== Section 3: 估价对象信息 ====== */}
-        <section className="space-y-8">
-          <div className="border-b border-slate-100 pb-4">
-            <h2 className="text-xl font-black tracking-tighter">估价对象信息</h2>
-            <p className="mt-1 text-xs text-slate-500">记录估价对象的实物状况与区位特征，是估价计算的基础数据。</p>
-          </div>
+        <section className="arco-card">
+          <div className="arco-card-body space-y-6">
+            <h2 className="text-base font-semibold text-foreground">估价对象信息</h2>
+            <p className="text-xs text-muted-foreground -mt-4">记录估价对象的实物状况与区位特征，是估价计算的基础数据。</p>
           {/* 权属证书信息 */}
           <div>
             <div className="mb-8">
@@ -556,13 +555,13 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
             </div>
           </div>
           <SectionExtras sectionKey="subject" />
+          </div>
         </section>
 
         {/* ====== Section 4: 备注事项 ====== */}
-        <section className="space-y-8">
-          <div className="border-b border-slate-100 pb-4">
-            <h2 className="text-xl font-black tracking-tighter">备注事项</h2>
-          </div>
+        <section className="arco-card">
+          <div className="arco-card-body space-y-6">
+            <h2 className="text-base font-semibold text-foreground">备注事项</h2>
           <Textarea
             value={form.notes || ''}
             onChange={(e) => up({ notes: e.target.value })}
@@ -571,6 +570,7 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
             className="w-full rounded-2xl border border-slate-200/60 bg-slate-50/30 p-6 text-sm font-medium text-slate-700 outline-none transition-all focus:bg-white focus:ring-4 focus:ring-slate-900/5 resize-none"
           />
           <SectionExtras sectionKey="notes" />
+          </div>
         </section>
 
       </div>

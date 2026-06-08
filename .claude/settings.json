@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node -e ' *)",
+      "Bash(mkdir -p \"c:/Users/dell/Desktop/SmartVal/src/app/\\(dashboard\\)/projects/[id]/cost/building-depreciation\")",
+      "Bash(cp \"C:\\\\Users\\\\dell\\\\Desktop\\\\8dcbaeb7-8369-4d92-918e-86fe75a940c8.png\" /tmp/struct-table.png)",
+      "Read(//tmp/**)",
+      "Read(//c/tmp/**)",
+      "Bash(node -e \"const XLSX = require\\('xlsx'\\); const wb = XLSX.readFile\\('C:/Users/dell/Desktop/成本法.xlsx'\\); wb.SheetNames.forEach\\(name => { console.log\\('=== Sheet:', name, '==='\\); const ws = wb.Sheets[name]; const data = XLSX.utils.sheet_to_json\\(ws, { header: 1, defval: '' }\\); data.forEach\\(\\(row, i\\) => { console.log\\(i, JSON.stringify\\(row\\)\\); }\\); }\\);\")",
+      "Bash(where chrome *)",
+      "Bash(claude mcp *)",
+      "Bash(npx ctx7 *)",
+      "Bash(/plugin marketplace *)",
+      "Bash(npx skills *)",
+      "Bash(git ls-remote *)",
+      "WebFetch(domain:docs.trae.cn)",
+      "Bash(claude plugin *)",
+      "Bash(mkdir -p ~/.claude/skills)",
+      "Read(//c/Users/dell/.claude/skills/**)",
+      "Skill(frontend-design)",
+      "Skill(frontend-design:*)",
+      "mcp__chrome-devtools__navigate_page",
+      "mcp__chrome-devtools__take_snapshot",
+      "mcp__chrome-devtools__list_pages",
+      "Bash(curl -s http://127.0.0.1:9222/json/version)",
+      "Bash(git checkout *)",
+      "Bash(node scripts/replace-fallback.mjs)",
+      "Bash(npx eslint *)"
+    ],
+    "additionalDirectories": [
+      "c:\\Users\\dell\\Desktop\\SmartVal\\src\\app\\(dashboard)\\projects\\[id]\\cost",
+      "C:\\Users\\dell\\Desktop"
+    ]
+  }
+}

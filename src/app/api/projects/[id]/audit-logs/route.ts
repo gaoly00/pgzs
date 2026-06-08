@@ -1,5 +1,6 @@
 /**
- * GET /api/projects/[id]/audit-logs — 获取项目相关的审计日志
+ * GET  /api/projects/[id]/audit-logs — 获取项目审计日志
+ * POST /api/projects/[id]/audit-logs — 写入项目活动日志
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -27,4 +28,23 @@ export const GET = withAuth(async (request: NextRequest, session, context: { par
     }));
 
     return NextResponse.json({ logs });
+});
+
+/** POST — 写入项目活动日志（供前端各方法页调用） */
+export const POST = withAuth(async (request: NextRequest, session, context: { params: Promise<{ id: string }> }) => {
+    const { id: projectId } = await context.params;
+    const { action, details } = await request.json().catch(() => ({}));
+
+    if (!action) {
+        return NextResponse.json({ error: '缺少 action 字段' }, { status: 400 });
+    }
+
+    const db = getDb();
+    const timestamp = new Date().toISOString();
+    db.prepare(
+        `INSERT INTO audit_logs (timestamp, action, user_id, username, tenant_id, detail, target_id, target_type)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(timestamp, action, session.userId, session.username, session.tenantId, details || null, projectId, 'project');
+
+    return NextResponse.json({ ok: true });
 });

@@ -20,6 +20,7 @@ import {
     ChevronUp,
     ChevronRight,
     FileText,
+    Trash2,
 } from 'lucide-react';
 import { formatCurrency } from '@/lib/format';
 import { apiGet } from '@/lib/api-client';
@@ -65,9 +66,17 @@ const ACTION_LABELS: Record<string, string> = {
     'project.update': '更新项目',
     'project.delete': '删除项目',
     'report.export': '导出报告',
+    'report.generate': '生成报告',
+    'report.save': '保存报告',
     'snapshot.create': '创建快照',
     'template.upload': '上传模板',
     'template.delete': '删除模板',
+    'cost.calculate': '成本法测算',
+    'income.calculate': '收益法测算',
+    'sales-comp.calculate': '比较法测算',
+    'conclusion.save': '估价结论',
+    'user.login': '用户登录',
+    'user.logout': '用户退出',
 };
 
 interface AuditLog {
@@ -79,15 +88,27 @@ interface AuditLog {
 
 /* ── 展开面板 ── */
 function ExpandedPanel({ project }: { project: Project }) {
-    const client = (project.extractedMetrics?.['委托方'] as string) ?? '深圳市XX房地产有限公司';
-    const purpose = (project.extractedMetrics?.['估价目的'] as string) ?? '抵押贷款';
-    const gfa = project.gfa ?? 165.24;
-    const totalValue = project.salesResult?.totalValue ?? 5420000;
-    const unitPrice = project.salesResult?.unitPrice ?? 32800;
+    const deleteProject = useSmartValStore((s) => s.deleteProjectViaAPI);
+    const basicInfo = project.basicInfo;
+    const salesResult = project.salesResult;
+    const gfa = basicInfo?.certificate?.buildingArea ?? project.gfa ?? null;
+    const unitPrice = salesResult?.unitPrice ?? null;
+    const totalValue = salesResult?.totalValue ?? null;
 
     const [logs, setLogs] = useState<AuditLog[]>([]);
     const [logLoading, setLogLoading] = useState(false);
     const [dialogOpen, setDialogOpen] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+
+    const handleDelete = async () => {
+        if (!confirm(`确定要删除项目「${project.name}」吗？\n\n此操作无法撤销，删除后项目及所有关联数据将永久丢失。`)) return;
+        setDeleting(true);
+        try { await deleteProject(project.id); } catch { alert('删除失败，请重试'); }
+        setDeleting(false);
+    };
+
+    const fmtVal = (v: number | null) => v != null ? v.toLocaleString('zh-CN') : '暂无';
+    const fmtPrice = (v: number | null) => v != null ? `¥ ${v.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}` : '暂无';
 
     const loadLogs = useCallback(async () => {
         setLogLoading(true);
@@ -106,44 +127,53 @@ function ExpandedPanel({ project }: { project: Project }) {
                 <div className="flex items-start justify-between gap-8">
                     {/* 左侧数据区 */}
                     <div className="flex-1 grid grid-cols-2 gap-x-12 gap-y-3">
-                        {/* 基础参数 */}
                         <div className="space-y-2.5">
-                            <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">基础参数</h4>
+                            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">基础信息</h4>
                             <div className="flex items-baseline gap-3">
-                                <span className="text-gray-400 text-sm w-16 shrink-0">委托方</span>
-                                <span className="text-gray-800 dark:text-gray-200 text-sm">{client}</span>
+                                <span className="text-muted-foreground text-sm w-20 shrink-0">项目编号</span>
+                                <span className="text-foreground text-sm font-mono">{project.projectNumber || '—'}</span>
                             </div>
                             <div className="flex items-baseline gap-3">
-                                <span className="text-gray-400 text-sm w-16 shrink-0">估价目的</span>
-                                <span className="text-gray-800 dark:text-gray-200 text-sm">{purpose}</span>
+                                <span className="text-muted-foreground text-sm w-20 shrink-0">估价时点</span>
+                                <span className="text-foreground text-sm">{project.valuationDate || '—'}</span>
                             </div>
                             <div className="flex items-baseline gap-3">
-                                <span className="text-gray-400 text-sm w-16 shrink-0">建筑面积</span>
-                                <span className="text-gray-800 dark:text-gray-200 text-sm">{gfa.toLocaleString('zh-CN')} ㎡</span>
+                                <span className="text-muted-foreground text-sm w-20 shrink-0">坐落</span>
+                                <span className="text-foreground text-sm truncate">{project.address || '—'}</span>
+                            </div>
+                            <div className="flex items-baseline gap-3">
+                                <span className="text-muted-foreground text-sm w-20 shrink-0">建筑面积</span>
+                                <span className="text-foreground text-sm">{gfa != null ? `${gfa.toLocaleString('zh-CN')} ㎡` : '—'}</span>
                             </div>
                         </div>
-                        {/* 测算结果 */}
                         <div className="space-y-2.5">
-                            <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">测算结果</h4>
+                            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">估价结果</h4>
                             <div className="flex items-baseline gap-3">
-                                <span className="text-gray-400 text-sm w-16 shrink-0">评估总价</span>
-                                <span className="font-black text-red-600 text-xl">¥ {formatCurrency(totalValue)}</span>
+                                <span className="text-muted-foreground text-sm w-20 shrink-0">评估单价</span>
+                                <span className="text-foreground text-sm font-mono font-semibold">
+                                    {unitPrice != null ? `¥ ${unitPrice.toLocaleString('zh-CN', { minimumFractionDigits: 2 })} /㎡` : '—'}
+                                </span>
                             </div>
                             <div className="flex items-baseline gap-3">
-                                <span className="text-gray-400 text-sm w-16 shrink-0">评估单价</span>
-                                <span className="text-gray-800 dark:text-gray-200 text-sm">¥ {formatCurrency(unitPrice)} /㎡</span>
+                                <span className="text-muted-foreground text-sm w-20 shrink-0">评估总价</span>
+                                <span className="font-bold text-primary text-lg">
+                                    {totalValue != null ? `¥ ${totalValue.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}` : '—'}
+                                </span>
                             </div>
                         </div>
                     </div>
                     {/* 右侧操作区 */}
                     <div className="flex flex-col gap-3 shrink-0 pt-6">
+                        <Link href={`/projects/${project.id}`}>
+                            <Button className="w-full arco-btn-primary">
+                                进入工作台
+                                <ChevronRight className="ml-1.5 h-4 w-4" />
+                            </Button>
+                        </Link>
                         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                             <DialogTrigger asChild>
-                                <Button
-                                    variant="outline"
-                                    className="border-gray-200 text-gray-700 dark:text-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-                                >
-                                    <FileText className="mr-2 h-4 w-4" />
+                                <Button variant="outline" className="arco-btn-outline">
+                                    <FileText className="mr-1.5 h-4 w-4" />
                                     项目日志
                                 </Button>
                             </DialogTrigger>
@@ -182,12 +212,15 @@ function ExpandedPanel({ project }: { project: Project }) {
                                 </div>
                             </DialogContent>
                         </Dialog>
-                        <Link href={`/projects/${project.id}`}>
-                            <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white">
-                                进入工作台
-                                <ChevronRight className="ml-2 h-4 w-4" />
-                            </Button>
-                        </Link>
+                        <Button
+                            variant="outline"
+                            disabled={deleting}
+                            onClick={handleDelete}
+                            className="border-destructive/30 text-destructive hover:bg-destructive/5"
+                        >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            {deleting ? '删除中...' : '删除项目'}
+                        </Button>
                     </div>
                 </div>
             </div>
@@ -228,16 +261,16 @@ export default function ProjectsPage() {
     const toggle = (id: string) => setExpandedId((prev) => (prev === id ? null : id));
 
     return (
-        <div className="bg-white dark:bg-gray-950 font-sans min-h-full">
-            {/* 页面标题 */}
-            <div className="flex items-center justify-between px-6 pt-6 pb-4">
+        <div className="h-full overflow-auto bg-background">
+            <div className="px-8 py-5 space-y-4">
+            <div className="arco-page-header">
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">项目管理</h1>
-                    <p className="text-sm text-gray-400 mt-0.5">共 {projects.length} 个项目</p>
+                    <h1 className="arco-page-title">项目管理</h1>
+                    <p className="arco-page-desc">共 {projects.length} 个项目</p>
                 </div>
                 <Link href="/projects/new">
-                    <Button className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
-                        <Plus className="mr-2 h-4 w-4" />
+                    <Button className="arco-btn-primary">
+                        <Plus className="mr-1.5 h-4 w-4" />
                         新建项目
                     </Button>
                 </Link>
@@ -245,18 +278,15 @@ export default function ProjectsPage() {
 
             {/* 工具栏 */}
             {projects.length > 0 && (
-                <div className="flex items-center gap-3 px-6 pb-4">
+                <div className="flex items-center gap-3">
                     <div className="relative flex-1 max-w-sm">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                        <Input
-                            placeholder="搜索项目名称、编号..."
-                            value={search}
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input placeholder="搜索项目名称、编号..." value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            className="pl-9 h-9 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800"
-                        />
+                            className="pl-9 arco-input bg-muted" />
                     </div>
                     <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v as 'all' | ProjectValuationType)}>
-                        <SelectTrigger className="w-[130px] h-9 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800">
+                        <SelectTrigger className="w-[130px] arco-input bg-muted">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -266,7 +296,7 @@ export default function ProjectsPage() {
                         </SelectContent>
                     </Select>
                     <Select value={phaseFilter} onValueChange={setPhaseFilter}>
-                        <SelectTrigger className="w-[130px] h-9 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800">
+                        <SelectTrigger className="w-[130px] arco-input bg-muted">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -300,24 +330,21 @@ export default function ProjectsPage() {
                     </Button>
                 </div>
             ) : (
-                <div className="px-6">
-                    {/* 表头 */}
-                    <div className="grid grid-cols-12 items-center bg-gray-50 dark:bg-gray-900 rounded-t-lg px-4 py-2.5">
-                        <div className="col-span-2 text-gray-400 font-bold uppercase tracking-widest text-xs">项目编号</div>
-                        <div className="col-span-4 text-gray-400 font-bold uppercase tracking-widest text-xs">项目名称</div>
-                        <div className="col-span-2 text-gray-400 font-bold uppercase tracking-widest text-xs">当前状态</div>
-                        <div className="col-span-2 text-gray-400 font-bold uppercase tracking-widest text-xs text-center">更新时间</div>
-                        <div className="col-span-2 text-gray-400 font-bold uppercase tracking-widest text-xs text-center">操作</div>
+                <div className="arco-card">
+                    <div className="grid grid-cols-12 items-center bg-muted rounded-t-md px-4 py-2.5">
+                        <div className="col-span-2 text-muted-foreground font-bold uppercase tracking-wider text-xs">项目编号</div>
+                        <div className="col-span-4 text-muted-foreground font-bold uppercase tracking-wider text-xs">项目名称</div>
+                        <div className="col-span-2 text-muted-foreground font-bold uppercase tracking-wider text-xs">当前状态</div>
+                        <div className="col-span-2 text-muted-foreground font-bold uppercase tracking-wider text-xs text-center">更新时间</div>
+                        <div className="col-span-2 text-muted-foreground font-bold uppercase tracking-wider text-xs text-center">操作</div>
                     </div>
-
-                    {/* 数据行 */}
-                    <div className="border border-gray-100 dark:border-gray-800 rounded-b-lg overflow-hidden">
+                    <div className="border-x border-b border-border rounded-b-md overflow-hidden">
                         {filteredProjects.map((project) => {
                             const isExpanded = expandedId === project.id;
                             return (
                                 <div key={project.id}>
                                     <div
-                                        className={`grid grid-cols-12 items-center px-4 py-3 cursor-pointer transition-colors border-b border-gray-100 dark:border-gray-800 ${isExpanded ? 'bg-gray-50 dark:bg-gray-900' : 'hover:bg-gray-50 dark:hover:bg-gray-900/50'}`}
+                                        className={`grid grid-cols-12 items-center px-4 py-3 cursor-pointer transition-colors border-b border-border ${isExpanded ? 'bg-accent/30' : 'hover:bg-muted'}`}
                                         onClick={() => toggle(project.id)}
                                     >
                                         <div className="col-span-2 text-sm text-gray-500 dark:text-gray-400 font-mono">
@@ -355,6 +382,7 @@ export default function ProjectsPage() {
                     显示 {filteredProjects.length} / {projects.length} 个项目
                 </p>
             )}
+            </div>
         </div>
     );
 }

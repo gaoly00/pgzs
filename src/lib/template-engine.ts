@@ -18,7 +18,7 @@ import mammoth from 'mammoth';
 
 /** 从 HTML 或纯文本中提取所有 {{xxx}} 占位符 */
 export function extractPlaceholders(text: string): string[] {
-    const regex = /\{\{(\w+)\}\}/g;
+    const regex = /\{\{([一-鿿\w]+)\}\}/g;
     const placeholders = new Set<string>();
     let match;
     while ((match = regex.exec(text)) !== null) {
@@ -36,10 +36,11 @@ export function extractPlaceholders(text: string): string[] {
  * 如果没有对应值，保留占位符并用红色标记
  */
 export function replacePlaceholders(
-    html: string,
+    html: string | null | undefined,
     data: Record<string, string | number | null | undefined>,
 ): string {
-    return html.replace(/\{\{(\w+)\}\}/g, (fullMatch, key: string) => {
+    if (!html) return '';
+    return html.replace(/\{\{([一-鿿\w]+)\}\}/g, (fullMatch, key: string) => {
         const val = data[key];
         if (val !== null && val !== undefined && val !== '') {
             return String(val);
@@ -174,15 +175,21 @@ export async function exportToPdf(htmlContent: string, fileName: string, snapsho
 // ============================================================
 
 /** 收集项目所有可用于替换占位符的数据 */
-export function collectProjectData(project: {
-    name: string;
-    projectNumber?: string;
-    address?: string;
-    valuationDate?: string;
-    propertyType?: string;
-    gfa?: number | null;
-    extractedMetrics?: Record<string, string | number | null>;
-}): Record<string, string | number | null> {
+export function collectProjectData(
+    project: {
+        name: string;
+        projectNumber?: string;
+        address?: string;
+        valuationDate?: string;
+        propertyType?: string;
+        gfa?: number | null;
+        basicInfo?: { certificate?: { buildingArea?: number | null } };
+        extractedMetrics?: Record<string, string | number | null>;
+    },
+    extra?: Record<string, string | number | null>,
+): Record<string, string | number | null> {
+    const buildingArea = project.basicInfo?.certificate?.buildingArea ?? project.gfa ?? null;
+
     const data: Record<string, string | number | null> = {
         // 项目基础字段
         project_name: project.name || null,
@@ -191,9 +198,12 @@ export function collectProjectData(project: {
         valuation_date: project.valuationDate || null,
         property_type: project.propertyType || null,
         gfa: project.gfa ?? null,
+        building_area: buildingArea,
         report_date: new Date().toLocaleDateString('zh-CN'),
         // 合并提取指标
         ...(project.extractedMetrics ?? {}),
+        // 合并额外数据（各方法结果 + 结论）
+        ...(extra ?? {}),
     };
     return data;
 }

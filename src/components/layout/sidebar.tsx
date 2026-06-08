@@ -45,25 +45,23 @@ function SidebarContent({
 
     return (
         <div className="flex h-full flex-col">
-            {/* Logo */}
+            {/* Logo — Arco 风格 */}
             <div className={cn(
                 'flex h-14 items-center border-b border-border shrink-0',
                 collapsed ? 'justify-center px-2' : 'gap-2.5 px-4',
             )}>
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white shrink-0">
+                <div className="flex h-8 w-8 items-center justify-center rounded bg-primary text-primary-foreground shrink-0">
                     <LayoutDashboard className="h-4 w-4" />
                 </div>
                 {!collapsed && (
                     <div className="min-w-0">
-                        <h1 className="text-base font-bold tracking-tight bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent truncate">
-                            SmartVal
-                        </h1>
-                        <p className="text-[10px] text-muted-foreground -mt-0.5 truncate">房地产估价 SaaS</p>
+                        <h1 className="text-base font-semibold text-foreground truncate">SmartVal</h1>
+                        <p className="text-[10px] text-muted-foreground truncate">估价管理系统</p>
                     </div>
                 )}
             </div>
 
-            {/* 导航链接 */}
+            {/* 导航 — Arco 风格激活态 */}
             <nav className={cn('flex-1 space-y-1 py-3', collapsed ? 'px-1.5' : 'px-3')}>
                 {visibleItems.map((item) => {
                     const isActive = pathname.startsWith(item.href);
@@ -74,30 +72,25 @@ function SidebarContent({
                             onClick={onNavClick}
                             title={collapsed ? item.label : undefined}
                             className={cn(
-                                'flex items-center rounded-lg text-sm font-medium transition-all duration-200',
+                                'flex items-center rounded text-sm font-medium transition-colors',
                                 collapsed
                                     ? 'justify-center h-9 w-full'
-                                    : 'gap-3 px-3 py-2.5',
+                                    : 'gap-3 px-3 py-2',
                                 isActive
-                                    ? 'bg-gradient-to-r from-blue-600/10 to-indigo-600/10 text-blue-700 shadow-sm'
-                                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                    ? 'bg-primary/10 text-primary'
+                                    : 'text-foreground/70 hover:bg-muted hover:text-foreground',
                             )}
                         >
-                            <item.icon className={cn('h-4 w-4 shrink-0', isActive && 'text-blue-600')} />
+                            <item.icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-primary' : 'text-foreground/50')} />
                             {!collapsed && <span className="truncate">{item.label}</span>}
                         </Link>
                     );
                 })}
             </nav>
 
-            {/* 底部版本号 */}
-            <div className="border-t border-border p-3 shrink-0">
-                <p className={cn(
-                    'text-xs text-muted-foreground',
-                    collapsed ? 'text-center' : 'text-center',
-                )}>
-                    {collapsed ? 'v0.1' : 'SmartVal v0.1'}
-                </p>
+            {/* 底部 */}
+            <div className={cn('border-t border-border p-3 shrink-0', collapsed ? 'text-center' : '')}>
+                <p className="text-[10px] text-muted-foreground">{collapsed ? 'v0.1' : 'SmartVal v0.1'}</p>
             </div>
         </div>
     );

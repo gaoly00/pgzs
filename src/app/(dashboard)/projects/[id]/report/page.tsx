@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useSmartValStore } from '@/store';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import { LivePlaceholder } from '@/components/report/LivePlaceholder';
 import Underline from '@tiptap/extension-underline';
 import TextAlign from '@tiptap/extension-text-align';
 import Highlight from '@tiptap/extension-highlight';
@@ -80,7 +81,7 @@ import {
     exportToPdf,
 } from '@/lib/template-engine';
 import { apiPost } from '@/lib/api-client';
-import { SheetDataPanel } from '@/components/workspace/sheet-data-panel';
+import { DataSourcePanel } from '@/components/report/DataSourcePanel';
 
 // ============================================================
 // 验证引擎
@@ -225,7 +226,7 @@ export default function ReportPage({
     // 沉浸式全屏 / 右侧面板状态
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [rightPanelOpen, setRightPanelOpen] = useState(true);
-    const [rightPanelTab, setRightPanelTab] = useState<'data' | 'sheet'>('data');
+    const [showPlaceholders, setShowPlaceholders] = useState(false);
 
     // 切换全屏时自动管理右面板
     const toggleFullscreen = useCallback(() => {
@@ -235,6 +236,15 @@ export default function ReportPage({
             setRightPanelOpen(!next);
             return next;
         });
+    }, []);
+
+    // 锁定外层 main 的滚动，让报告页内部自行管理滚动
+    useEffect(() => {
+        const main = document.querySelector('main');
+        if (!main) return;
+        const prev = main.style.overflow;
+        main.style.overflow = 'hidden';
+        return () => { if (main) main.style.overflow = prev; };
     }, []);
 
     // 全屏时锁定 body 滚动 + ESC 退出
@@ -272,7 +282,168 @@ export default function ReportPage({
     // 提取指标
     const extracted = useMemo(() => project?.extractedMetrics ?? {}, [project?.extractedMetrics]);
 
-    // 执行验证
+    // 读取各方法测算结果 + 结论数据（供占位符替换使用）
+    const [extraData, setExtraData] = useState<Record<string, string | number | null>>({});
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const data: Record<string, string | number | null> = {};
+
+        // 各方法 :result — 直接合并所有中文键
+        for (const slug of ['market-approach', 'cost-approach', 'income-approach']) {
+            try {
+                const raw = localStorage.getItem(`smartval:${slug}:${id}:result`);
+                if (raw) {
+                    const r = JSON.parse(raw);
+                    // 跳过数组/对象类型的值（如 比较法_案例数据），后面单独处理
+                    for (const [k, v] of Object.entries(r)) {
+                        if (v !== null && v !== undefined && typeof v !== 'object') {
+                            data[k] = v as string | number;
+                        }
+                    }
+                }
+            } catch { /* ignore */ }
+        }
+
+        // ── 块占位符：{{比较法案例表}} ──
+        try {
+            const raw = localStorage.getItem(`smartval:market-approach:${id}:result`);
+            if (raw) {
+                const r = JSON.parse(raw);
+                if (r['比较法_案例数据'] && Array.isArray(r['比较法_案例数据'])) {
+                    const cases = r['比较法_案例数据'] as Array<{ 案例名称: string; 成交单价: number; 修正后单价: number; 权重: number }>;
+                    let html = '<table style="width:100%;border-collapse:collapse;margin:12px 0;"><thead><tr>';
+                    html += '<th style="border:1px solid #d1d5db;padding:8px 12px;background:#f3f4f6;">案例名称</th>';
+                    html += '<th style="border:1px solid #d1d5db;padding:8px 12px;background:#f3f4f6;text-align:right;">成交单价 (元/㎡)</th>';
+                    html += '<th style="border:1px solid #d1d5db;padding:8px 12px;background:#f3f4f6;text-align:right;">修正后单价 (元/㎡)</th>';
+                    html += '<th style="border:1px solid #d1d5db;padding:8px 12px;background:#f3f4f6;text-align:right;">权重</th>';
+                    html += '</tr></thead><tbody>';
+                    for (const c of cases) {
+                        html += `<tr>
+                            <td style="border:1px solid #e5e7eb;padding:8px 12px;">${c.案例名称}</td>
+                            <td style="border:1px solid #e5e7eb;padding:8px 12px;text-align:right;font-family:monospace;">${(c.成交单价 ?? 0).toLocaleString('zh-CN')}</td>
+                            <td style="border:1px solid #e5e7eb;padding:8px 12px;text-align:right;font-family:monospace;">${(c.修正后单价 ?? 0).toLocaleString('zh-CN')}</td>
+                            <td style="border:1px solid #e5e7eb;padding:8px 12px;text-align:right;font-family:monospace;">${((c.权重 ?? 0) * 100).toFixed(1)}%</td>
+                        </tr>`;
+                    }
+                    html += '</tbody></table>';
+                    data['比较法案例表'] = html;
+                }
+            }
+        } catch { /* ignore */ }
+
+        // ── 块占位符：{{成本法测算表}} ──
+        try {
+            const raw = localStorage.getItem(`smartval:cost-approach:${id}:result`);
+            if (raw) {
+                const r = JSON.parse(raw);
+                const v = (k: string) => (r[k] != null ? Number(r[k]).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+                const tr = (label: string, key: string, unit = '万元') =>
+                    `<tr><td style="border:1px solid #e5e7eb;padding:6px 12px;">${label}</td><td style="border:1px solid #e5e7eb;padding:6px 12px;text-align:right;font-family:monospace;">${v(key)} ${unit}</td></tr>`;
+                const section = (title: string, rows: string) =>
+                    `<tr><td colspan="2" style="border:1px solid #e5e7eb;padding:6px 12px;background:#f9fafb;font-weight:600;">${title}</td></tr>${rows}`;
+
+                let html = '<table style="width:100%;border-collapse:collapse;margin:12px 0;"><thead><tr><th style="border:1px solid #d1d5db;padding:8px 12px;background:#f3f4f6;width:60%;">项目</th><th style="border:1px solid #d1d5db;padding:8px 12px;background:#f3f4f6;text-align:right;">金额</th></tr></thead><tbody>';
+                html += section('一、土地取得成本',
+                    tr('土地取得费', '成本法_土地取得费') +
+                    tr('契税', '成本法_契税') +
+                    tr('土地取得成本小计', '成本法_土地小计'));
+                html += section('二、开发成本',
+                    tr('前期费用', '成本法_前期费用') +
+                    tr('建安工程费', '成本法_建安总价') +
+                    tr('基础设施建设费', '成本法_基础设施建设费') +
+                    tr('公共配套设施费', '成本法_公共配套设施费') +
+                    tr('其他工程费', '成本法_其他工程费') +
+                    tr('开发期间税费', '成本法_开发期间税费') +
+                    tr('开发成本小计', '成本法_开发成本小计'));
+                html += section('三、总开发成本', tr('总开发成本合计', '成本法_总开发成本'));
+                html += tr('四、管理费用', '成本法_管理费');
+                html += tr('五、销售费用', '成本法_销售费用');
+                html += tr('六、投资利息', '成本法_投资利息');
+                html += tr('七、销售税费', '成本法_销售税费');
+                html += tr('八、开发利润', '成本法_开发利润');
+                html += tr('九、重置成本', '成本法_重置成本');
+                html += tr('十、建筑物折旧', '成本法_折旧额');
+                html += tr('十一、重置成新总价', '成本法_重置成新总价');
+                html += tr('十二、重置成新单价', '成本法_重置成新单价', '元/㎡');
+                html += '</tbody></table>';
+                data['成本法测算表'] = html;
+            }
+        } catch { /* ignore */ }
+
+        // ── 块占位符：{{收益法测算表}} ──
+        try {
+            const raw = localStorage.getItem(`smartval:income-approach:${id}:result`);
+            if (raw) {
+                const r = JSON.parse(raw);
+                const v = (k: string) => (r[k] != null ? Number(r[k]).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+                const tr = (label: string, key: string, unit = '元') =>
+                    `<tr><td style="border:1px solid #e5e7eb;padding:6px 12px;">${label}</td><td style="border:1px solid #e5e7eb;padding:6px 12px;text-align:right;font-family:monospace;">${v(key)} ${unit}</td></tr>`;
+                const section = (title: string, rows: string) =>
+                    `<tr><td colspan="2" style="border:1px solid #e5e7eb;padding:6px 12px;background:#f9fafb;font-weight:600;">${title}</td></tr>${rows}`;
+
+                const n = r['收益法_收益期限'] ?? 5;
+
+                let html = '<table style="width:100%;border-collapse:collapse;margin:12px 0;"><thead><tr><th style="border:1px solid #d1d5db;padding:8px 12px;background:#f3f4f6;width:60%;">项目</th><th style="border:1px solid #d1d5db;padding:8px 12px;background:#f3f4f6;text-align:right;">金额</th></tr></thead><tbody>';
+                html += section('一、年有效毛收入',
+                    tr('年潜在毛租金收入', '收益法_年潜在毛租金收入', '元/年') +
+                    tr('空置和收租损失', '收益法_空置和收租损失', '元/年') +
+                    tr('其他收入', '收益法_其他收入', '元/年') +
+                    tr('年有效毛收入', '收益法_年有效毛收入', '元/年'));
+                html += section('二、年运营费用',
+                    tr('管理维修费', '收益法_管理维修费', '元/年') +
+                    tr('物业管理费', '收益法_物业管理费', '元/年') +
+                    tr('供暖费', '收益法_供暖费', '元/年') +
+                    tr('租赁税费', '收益法_租赁税费', '元/年') +
+                    tr('年运营费用合计', '收益法_年运营费用', '元/年'));
+                html += tr('三、年净收益', '收益法_年净收益', '元/年');
+                html += tr(`四、${n}年持有期价值`, '收益法_持有期价值', '元');
+                html += section('五、转售收益折现',
+                    tr('房地产价格', '收益法_房地产价格', '元/㎡') +
+                    tr(`${n}年后转售价格`, '收益法_转售价格', '元/㎡') +
+                    tr('转售成本', '收益法_转售成本', '元/㎡') +
+                    tr('转售收益', '收益法_转售收益', '元/㎡') +
+                    tr('折现到价值时点单价', '收益法_折现单价', '元/㎡') +
+                    tr('转售收益折现价值', '收益法_转售收益折现价值', '元'));
+                html += tr('六、估价对象总价', '收益法_估价对象总价', '元');
+                html += tr('七、估价对象单价', '收益法_估价对象单价', '元/㎡');
+                html += '</tbody></table>';
+                data['收益法测算表'] = html;
+            }
+        } catch { /* ignore */ }
+
+        // ── 结论数据 ──
+        try {
+            const raw = localStorage.getItem(`smartval:conclusion:${id}`);
+            if (raw) {
+                const c = JSON.parse(raw);
+                data['最终估价单价'] = c.finalUnitPrice ?? null;
+                data['最终估价总价'] = c.finalTotalValue ?? null;
+                if (c.weights) {
+                    const parts: string[] = [];
+                    const labelMap: Record<string, string> = { 'sales-comp': '比较法', 'cost-approach': '成本法', 'income-approach': '收益法' };
+                    for (const [method, w] of Object.entries(c.weights)) {
+                        const wv = parseFloat(w as string);
+                        if (!isNaN(wv) && wv > 0) {
+                            parts.push(`${labelMap[method] || method} ${wv}%`);
+                        }
+                    }
+                    if (parts.length > 0) data['方法权重汇总'] = parts.join('、');
+                }
+            }
+        } catch { /* ignore */ }
+
+        // 合并项目实时数据（基础信息变更后自动生效）
+        const proj = useSmartValStore.getState().projects.find((p: any) => p.id === id);
+        if (proj) {
+            const bldArea = proj.basicInfo?.certificate?.buildingArea ?? proj.gfa ?? null;
+            if (bldArea != null) data['建筑面积'] = bldArea;
+            if (proj.name) data['项目名称'] = proj.name;
+        }
+
+        setExtraData(data);
+    }, [id]);
+
     const validationItems = useMemo(() => runValidation(id, extracted), [id, extracted]);
     const errors = validationItems.filter((i) => i.severity === 'error');
     const warnings = validationItems.filter((i) => i.severity === 'warning');
@@ -300,16 +471,34 @@ export default function ReportPage({
         return () => { active = false; };
     }, []);
 
-    // 找到项目绑定的模板（或第一个可用模板）
+    const [templateHtml, setTemplateHtml] = useState<string | null>(null);
+
+    // 找到项目绑定的模板（按类型匹配，默认 market_value）
     const activeTemplate = useMemo(() => {
         if (!project) return null;
-        // 优先使用项目绑定的模板
         if (project.templateId) {
             return templates.find((t: any) => t.id === project.templateId) ?? null;
         }
-        // 否则使用第一个可用模板
+        const tpl = templates.find((t: any) => t.templateType === 'market_value');
+        if (tpl) return tpl;
         return templates.length > 0 ? templates[0] : null;
     }, [project, templates]);
+
+    // 读取模板 HTML 内容
+    useEffect(() => {
+        if (!activeTemplate?.id) { setTemplateHtml(null); return; }
+        let active = true;
+        (async () => {
+            try {
+                const res = await fetch(`/api/templates/word/${activeTemplate.id}`);
+                if (active && res.ok) {
+                    const html = await res.text();
+                    setTemplateHtml(html);
+                }
+            } catch { /* ignore */ }
+        })();
+        return () => { active = false; };
+    }, [activeTemplate?.id]);
 
     // 生成初始内容：优先使用已保存内容 > 模板替换 > 默认模板
     const initialContent = useMemo(() => {
@@ -317,14 +506,14 @@ export default function ReportPage({
         if (!project) return '<h1>加载中...</h1>';
 
         // 如果有 Word 模板，使用模板 HTML 并替换占位符
-        if (activeTemplate?.htmlContent) {
-            const data = collectProjectData(project);
-            return replacePlaceholders(activeTemplate.htmlContent, data);
+        if (templateHtml) {
+            // 保留 {{key}} 占位符，LivePlaceholder 扩展负责渲染值
+            return templateHtml;
         }
 
         // 没有模板，使用内置默认模板
-        return generateDefaultReportTemplate(project);
-    }, [project?.reportContent, project, activeTemplate]);
+        return generateDefaultReportTemplate(project, extraData);
+    }, [project?.reportContent, project, templateHtml, extraData]);
 
     // ============================================================
     // Tiptap 编辑器配置
@@ -355,6 +544,7 @@ export default function ReportPage({
             TableRow,
             TableCell,
             TableHeader,
+            LivePlaceholder,
         ],
         content: initialContent,
         editorProps: {
@@ -371,6 +561,12 @@ export default function ReportPage({
             }, 3000);
         },
     });
+
+    // extraData 变化 → 刷新 LivePlaceholder 显示值
+    useEffect(() => {
+        if (!editor) return;
+        editor.commands.livePHResolve(extraData);
+    }, [editor, extraData]);
 
     // 清理定时器
     useEffect(() => {
@@ -406,6 +602,7 @@ export default function ReportPage({
         setTimeout(() => {
             setIsSaving(false);
             toast.success('报告已保存');
+            apiPost(`/api/projects/${id}/audit-logs`, { action: 'report.save', details: '报告内容已保存' }).catch(() => {});
         }, 300);
     }, [editor, id, saveReportContent]);
 
@@ -416,18 +613,19 @@ export default function ReportPage({
         if (!editor || !project) return;
         let newContent: string;
 
-        if (activeTemplate?.htmlContent) {
+        if (templateHtml) {
             // 使用 Word 模板 + 最新数据重新生成
-            const data = collectProjectData(project);
-            newContent = replacePlaceholders(activeTemplate.htmlContent, data);
+            const data = collectProjectData(project, extraData);
+            newContent = replacePlaceholders(templateHtml, data);
             toast.success('已根据 Word 模板和最新数据重新生成报告');
         } else {
-            newContent = generateDefaultReportTemplate(project);
+            newContent = generateDefaultReportTemplate(project, extraData);
             toast.success('已根据内置模板重新生成报告');
         }
 
         editor.commands.setContent(newContent);
         saveReportContent(id, newContent);
+        apiPost(`/api/projects/${id}/audit-logs`, { action: 'report.generate', details: '报告重新生成' }).catch(() => {});
     }, [editor, project, id, saveReportContent, activeTemplate]);
 
     // ============================================================
@@ -458,6 +656,7 @@ export default function ReportPage({
             }
             await exportToPdf(html, fileName, snapshotId);
             toast.success('PDF 导出成功');
+            apiPost(`/api/projects/${id}/audit-logs`, { action: 'report.export', details: 'PDF 导出成功' }).catch(() => {});
         } catch (err) {
             console.error('PDF 导出失败:', err);
             toast.error('PDF 导出失败，请重试');
@@ -480,6 +679,7 @@ export default function ReportPage({
             }
             await exportToWord(html, fileName, snapshotId);
             toast.success('Word 导出成功');
+            apiPost(`/api/projects/${id}/audit-logs`, { action: 'report.export', details: 'Word 导出成功' }).catch(() => {});
         } catch (err) {
             console.error('Word 导出失败:', err);
             toast.error('Word 导出失败，请重试');
@@ -638,10 +838,11 @@ export default function ReportPage({
     // 主布局
     // ============================================================
     return (
-        <div className={`flex flex-col w-full overflow-hidden ${isFullscreen
-            ? 'fixed inset-0 z-50 h-screen bg-slate-100 dark:bg-slate-950'
-            : 'h-full'
-            }`}>
+        <div className={`flex flex-col w-full ${isFullscreen
+            ? 'fixed inset-0 z-50 bg-slate-100 dark:bg-slate-950'
+            : ''
+            }`}
+            style={isFullscreen ? {} : { height: 'calc(100vh - 56px)', overflow: 'hidden' }}>
             {/* ---- 顶部导航栏 ---- */}
             <div className="report-toolbar flex items-center gap-3 px-4 py-2 border-b bg-white dark:bg-slate-950 shrink-0 z-30">
                 <Link href={`/projects/${id}`}>
@@ -650,7 +851,7 @@ export default function ReportPage({
                     </Button>
                 </Link>
                 <div className="flex-1 min-w-0">
-                    <h1 className="text-sm font-bold tracking-tight truncate">
+                    <h1 className="text-sm font-bold tracking-tight truncate text-foreground">
                         报告编辑器
                     </h1>
                     <p className="text-[11px] text-muted-foreground truncate">
@@ -685,6 +886,18 @@ export default function ReportPage({
 
                 {/* 操作按钮 */}
                 <div className="flex items-center gap-1.5 shrink-0">
+                    {/* 显示值 / 占位符 切换 */}
+                    <button
+                        type="button"
+                        onClick={() => setShowPlaceholders(v => !v)}
+                        className={`h-8 px-2.5 text-xs font-medium rounded-md border transition-colors ${
+                            showPlaceholders
+                                ? 'bg-amber-50 border-amber-300 text-amber-700'
+                                : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                        }`}
+                    >
+                        {showPlaceholders ? '占位符' : '显示值'}
+                    </button>
                     <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5"
                         onClick={handleRegenerate} title="根据最新提取数据重新生成报告模板">
                         <RotateCcw className="h-3.5 w-3.5" /> 重新生成
@@ -859,27 +1072,15 @@ export default function ReportPage({
 
             {/* ---- 双面板工作区 ---- */}
             <div className="flex-1 flex min-h-0 overflow-hidden relative">
-                {/* ==== 左面板：编辑区域 ==== */}
-                <div className={`print-area print-area-outer flex-1 min-w-0 overflow-y-auto overflow-x-hidden bg-slate-100 dark:bg-slate-900/50 ${isFullscreen ? 'p-3' : 'p-6'}`}>
-                    {/* 仿 A4 纸张容器 */}
-                    <div
-                        className={`editor-container bg-white dark:bg-slate-950 w-full shadow-xl border border-slate-200 dark:border-slate-800 rounded-sm mx-auto ${isFullscreen ? 'max-w-[980px]' : 'max-w-[816px]'}`}
-                        style={{
-                            padding: isFullscreen ? '40px 56px' : '60px 72px',
-                            fontFamily: '"SimSun", "Noto Serif SC", serif',
-                            fontSize: isFullscreen ? '18px' : '14px',
-                            lineHeight: '1.8',
-                            minHeight: isFullscreen ? '80vh' : '1056px',
-                        }}
-                    >
-                        <EditorContent editor={editor} />
+                {/* ==== 左侧面板：数据源 ==== */}
+                {rightPanelOpen && (
+                    <div className="report-sidebar w-72 flex flex-col bg-white dark:bg-slate-950 border-r shrink-0 h-full">
+                        <DataSourcePanel projectId={id} editor={editor} showPlaceholders={showPlaceholders} />
                     </div>
-                    {/* 底部留白 */}
-                    <div className="h-12" />
-                </div>
+                )}
 
-                {/* 悬浮操作按钮：全屏 + 面板切换 */}
-                <div className={`report-float-buttons absolute top-3 z-30 flex flex-col gap-1.5 ${rightPanelOpen ? 'right-[332px]' : 'right-3'
+                {/* 悬浮操作按钮 */}
+                <div className={`report-float-buttons absolute top-3 z-30 flex flex-col gap-1.5 ${rightPanelOpen ? 'left-[296px]' : 'left-3'
                     }`}>
                     <button type="button" onClick={toggleFullscreen}
                         className="h-8 w-8 inline-flex items-center justify-center rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-md hover:shadow-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-all"
@@ -897,121 +1098,24 @@ export default function ReportPage({
                     </button>
                 </div>
 
-                {/* ==== 右侧面板：数据 + 验证 (320px) ==== */}
-                {rightPanelOpen && (
-                    /* report-sidebar class 用于打印时隐藏 */
-                    <div className="report-sidebar w-80 flex flex-col bg-white dark:bg-slate-950 border-l overflow-hidden shrink-0">
-                        {/* Tab 切换 */}
-                        <div className="flex border-b shrink-0">
-                            <button
-                                type="button"
-                                onClick={() => setRightPanelTab('data')}
-                                className={`flex-1 px-3 py-2 text-xs font-medium transition-colors border-b-2 ${
-                                    rightPanelTab === 'data'
-                                        ? 'border-blue-500 text-blue-700 dark:text-blue-300'
-                                        : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                                }`}
-                            >
-                                提取数据
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setRightPanelTab('sheet')}
-                                className={`flex-1 px-3 py-2 text-xs font-medium transition-colors border-b-2 ${
-                                    rightPanelTab === 'sheet'
-                                        ? 'border-blue-500 text-blue-700 dark:text-blue-300'
-                                        : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                                }`}
-                            >
-                                工作表
-                            </button>
-                        </div>
-
-                        {rightPanelTab === 'sheet' ? (
-                            <SheetDataPanel projectId={id} />
-                        ) : (
-                        <>
-                        {/* 提取数据面板 */}
-                        <div className="flex-1 overflow-y-auto">
-                            {/* 数据参考区 */}
-                            <div className="px-4 py-3 border-b">
-                                <div className="flex items-center gap-2 mb-1">
-                                    <Copy className="h-4 w-4 text-blue-600" />
-                                    <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                                        提取数据
-                                    </h3>
-                                </div>
-                                <p className="text-[10px] text-muted-foreground">
-                                    编辑报告时参考这些已提取的字段值
-                                </p>
-                            </div>
-
-                            <div className="px-4 py-3 space-y-2">
-                                {Object.keys(extracted).length > 0 ? (
-                                    Object.entries(extracted).map(([key, value]) => (
-                                        <div
-                                            key={key}
-                                            className="group p-2 rounded-md border border-slate-100 dark:border-slate-800 hover:border-blue-200 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-colors cursor-pointer"
-                                            onClick={() => {
-                                                // 点击复制值到剪贴板
-                                                if (value !== null && value !== undefined) {
-                                                    navigator.clipboard.writeText(String(value));
-                                                    toast.success(`已复制: ${value}`);
-                                                }
-                                            }}
-                                            title="点击复制值"
-                                        >
-                                            <div className="text-[10px] text-slate-400 font-medium uppercase tracking-wide">
-                                                {key.replace(/_/g, ' ')}
-                                            </div>
-                                            <div className="text-sm font-mono font-medium text-blue-700 dark:text-blue-400 truncate">
-                                                {value !== null && value !== undefined ? String(value) : (
-                                                    <span className="text-slate-300 italic">无</span>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 text-center">
-                                        <p className="text-xs text-slate-400">
-                                            尚无提取数据。请在估价方法页面通过
-                                            <strong>字段管理器</strong>
-                                            绑定并提取字段。
-                                        </p>
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* 验证面板 */}
-                            <div className="px-4 py-3 border-t">
-                                <div className="flex items-center gap-2 mb-2">
-                                    <ShieldCheck className="h-4 w-4 text-blue-600" />
-                                    <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                                        校验
-                                    </h3>
-                                </div>
-
-                                <div className="space-y-2">
-                                    {errors.map(renderValidationCard)}
-                                    {warnings.map(renderValidationCard)}
-                                    {infos.map(renderValidationCard)}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* 底部提示 */}
-                        <div className="px-4 py-3 border-t bg-slate-50 dark:bg-slate-900/50 shrink-0">
-                            <div className="flex items-start gap-2">
-                                <Sparkles className="h-3.5 w-3.5 text-purple-400 mt-0.5 shrink-0" />
-                                <p className="text-[10px] text-muted-foreground leading-relaxed">
-                                    报告内容每 3 秒自动保存。点击右侧数据值可复制到剪贴板。
-                                </p>
-                            </div>
-                        </div>
-                        </>
-                        )}
+                {/* ==== 编辑区域 ==== */}
+                <div className={`print-area print-area-outer flex-1 min-w-0 overflow-y-auto overflow-x-hidden bg-slate-100 dark:bg-slate-900/50 ${isFullscreen ? 'p-3' : 'p-6'}`}>
+                    {/* 仿 A4 纸张容器 */}
+                    <div
+                        className={`editor-container bg-white dark:bg-slate-950 w-full shadow-xl border border-slate-200 dark:border-slate-800 rounded-sm mx-auto ${isFullscreen ? 'max-w-[980px]' : 'max-w-[816px]'}`}
+                        style={{
+                            padding: isFullscreen ? '40px 56px' : '60px 72px',
+                            fontFamily: '"SimSun", "Noto Serif SC", serif',
+                            fontSize: isFullscreen ? '18px' : '14px',
+                            lineHeight: '1.8',
+                            minHeight: isFullscreen ? '80vh' : '1056px',
+                        }}
+                    >
+                        <EditorContent editor={editor} />
                     </div>
-                )}
+                    {/* 底部留白 */}
+                    <div className="h-12" />
+                </div>
             </div>
         </div>
     );

@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useSmartValStore } from '@/store';
+import { apiPost } from '@/lib/api-client';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -211,7 +213,7 @@ function createDefaultFactor(cat: FactorCategory, name: string, step: number, ov
 function buildDefaultFactors(): Factor[] {
     _factorId = 0;
     return [
-        createFixedFactor('transaction', '交易情况', TRANSACTION_OPTIONS, TRANSACTION_SCORES, '正常', 5),
+        createFixedFactor('transaction', '交易情况', TRANSACTION_OPTIONS, TRANSACTION_SCORES, '100', 5),
         createDefaultFactor('market', '市场状况', 2),
         createDefaultFactor('location', '社区成熟度', 2),
         createDefaultFactor('location', '交通便捷度', 2),
@@ -257,10 +259,9 @@ function getRankScores(options: readonly string[], step: number): Record<string,
 }
 
 /**
- * 返回案例相对分值（以估价对象=100为基准）
- * 案例好于估价对象 → 分值 > 100
- * 案例差于估价对象 → 分值 < 100
- * 修正系数在综合计算时用 100/分值 求得
+ * 返回单项修正系数（估价对象 / 实例 × 100）
+ * 实例差于估价对象 → 系数 > 100（需上调）
+ * 实例好于估价对象 → 系数 < 100（需下调）
  */
 function getFactorScore(factor: Factor, caseId: string): number {
     // 公式覆盖优先
@@ -270,21 +271,28 @@ function getFactorScore(factor: Factor, caseId: string): number {
     const caseRating = factor.caseRatings[caseId];
     if (!caseRating) return 100; // 未设置，不修正
 
+    // 数值评分：估价对象 / 实例 × 100
+    const caseNum = parseFloat(caseRating);
+    const subjNum = parseFloat(factor.subjectRating);
+    if (!isNaN(caseNum) && !isNaN(subjNum) && caseNum !== 0) {
+        return Math.round((subjNum / caseNum) * 10000) / 100;
+    }
+
     const scores = factor.scores ?? getRankScores(factor.options ?? [...DEFAULT_LEVELS], factor.step);
     const subjectScore = scores[factor.subjectRating] ?? 100;
     const caseScore = scores[caseRating] ?? 100;
-    if (subjectScore === 0) return 100;
-    // 案例相对分值 = 案例绝对分 / 估价对象绝对分 × 100
-    return Math.round((caseScore / subjectScore) * 100);
+    if (caseScore === 0) return 100;
+    // 单项修正系数 = 估价对象分值 / 实例分值 × 100
+    return Math.round((subjectScore / caseScore) * 100);
 }
 
-/** 综合修正系数 = 连乘 (100 / 各因素案例分值) */
+/** 综合修正系数 = 连乘 (各单项修正系数 / 100) */
 function calcComprehensiveCoefficient(factors: Factor[], caseId: string): number {
     if (factors.length === 0) return 1;
     let product = 1;
     for (const f of factors) {
         const score = getFactorScore(f, caseId);
-        product *= score === 0 ? 1 : 100 / score;
+        product *= score === 0 ? 1 : score / 100;
     }
     return product;
 }
@@ -323,48 +331,6 @@ function checkSpread(adjustedPrices: { caseId: string; caseName: string; price: 
         if (spread > 0.2) details.push(`修正后最高价 ${max.toFixed(0)} 与最低价 ${min.toFixed(0)} 差距 ${(spread * 100).toFixed(1)}%，超过 20%，案例选取可能不当`);
     }
     return { passed: details.length === 0, label: '三个案例修正后价格（最大-最小）/最小 ≤ 20%，否则案例选取不当', details };
-}
-
-function scoreColor(score: number): string {
-    if (score === 100) return 'text-slate-400';
-    if (score < 80 || score > 120) return 'text-red-500 font-bold';
-    return score > 100 ? 'text-emerald-600 font-bold' : 'text-red-500 font-bold';
-}
-
-// ═══════════════════════════════════════════════════════════════
-// 4.5、SmartCellInput — 支持文本 / 公式的单元格输入
-// ═══════════════════════════════════════════════════════════════
-
-function SmartCellInput({ value, onChange, options }: { value: string; onChange: (raw: string) => void; options?: string[] }) {
-    const isFormula = value.startsWith('=');
-    const parsed = isFormula ? parseCellInput(value) : null;
-    // 如果有选项且当前不是公式，显示 select + 手动输入切换
-    const [forceText, setForceText] = useState(isFormula);
-    if (options && options.length > 0 && !forceText) {
-        return (
-            <div className="flex items-center gap-1">
-                <select value={value} onChange={e => onChange(e.target.value)}
-                    className="flex-1 text-xs font-bold border border-blue-300 rounded p-1.5 outline-none text-center bg-white">
-                    {options.map(l => <option key={l} value={l}>{l}</option>)}
-                </select>
-                <button onClick={() => setForceText(true)} className="text-[10px] text-blue-500 hover:underline whitespace-nowrap" title="输入公式或文本">fx</button>
-            </div>
-        );
-    }
-    return (
-        <div>
-            <div className="flex items-center gap-1">
-                <input value={value} onChange={e => onChange(e.target.value)}
-                    placeholder="文本 或 =公式"
-                    className={`flex-1 text-xs font-bold border rounded p-1.5 outline-none text-center ${isFormula ? 'border-amber-400 bg-amber-50/50' : 'border-blue-300 bg-white'}`} />
-                {options && options.length > 0 && (
-                    <button onClick={() => { setForceText(false); onChange(options[0]); }} className="text-[10px] text-slate-400 hover:underline" title="切回选项">▼</button>
-                )}
-            </div>
-            {parsed?.error && <span className="text-[10px] text-red-500">{parsed.error}</span>}
-            {parsed?.value !== null && parsed?.value !== undefined && <span className="text-[10px] text-emerald-600">= {parsed.value}</span>}
-        </div>
-    );
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -422,12 +388,84 @@ export function MarketApproachConsole({ projectId }: Props) {
     }, []);
 
     // 保存到 localStorage
+    const finalPriceRef = useRef<number>(0);
+
+    const storeProject = useSmartValStore((s) => s.projects.find((p) => p.id === projectId));
+    const gfa = storeProject?.basicInfo?.certificate?.buildingArea ?? storeProject?.gfa ?? 0;
+
     const handleSave = useCallback(() => {
         try {
             localStorage.setItem(storageKey, JSON.stringify(state));
+            const fp = finalPriceRef.current;
+            const fmtW = (v: number) => parseFloat(v.toFixed(2));
+            const result: Record<string, unknown> = {
+                比较法_最终单价: fmtW(fp),
+                比较法_最终总价: fmtW(fp * gfa),
+                比较法_案例数量: state.cases.length,
+            };
+
+            // 每个案例的独立字段
+            const caseIds = state.cases.map(c => c.id);
+            state.cases.forEach((c, i) => {
+                const n = i + 1;
+                const weight = state.cases.length > 0 ? parseFloat((1 / state.cases.length).toFixed(4)) : 0;
+                result[`比较法_案例${n}_名称`] = c.name || `实例${c.id}`;
+                result[`比较法_案例${n}_成交单价`] = fmtW(c.basePrice);
+                result[`比较法_案例${n}_成交日期`] = c.transactionDate || '';
+                // 修正系数
+                const coeff = calcComprehensiveCoefficient(state.factors, c.id);
+                const adjustedPrice = c.basePrice * coeff;
+                result[`比较法_案例${n}_修正系数`] = fmtW(coeff * 100);
+                result[`比较法_案例${n}_修正后单价`] = fmtW(adjustedPrice);
+                result[`比较法_案例${n}_权重`] = fmtW(weight * 100);
+            });
+
+            // ═══ 案例表 ═══
+            result['比较法案例表'] = state.cases.map(c => {
+                const coeff = calcComprehensiveCoefficient(state.factors, c.id);
+                const weight = state.cases.length > 0 ? (1 / state.cases.length * 100).toFixed(2) + '%' : '0%';
+                return {
+                    案例名称: c.name || `实例${c.id}`,
+                    成交日期: c.transactionDate || '',
+                    成交单价: fmtW(c.basePrice),
+                    修正系数: fmtW(coeff * 100),
+                    修正后单价: fmtW(c.basePrice * coeff),
+                    权重: weight,
+                };
+            });
+
+            // ═══ 因素条件说明表 ═══
+            result['比较法因素描述表'] = state.factors.map(f => {
+                const row: Record<string, string> = { 因素: f.name, 估价对象: f.subjectRating };
+                caseIds.forEach((cid, i) => { row[`案例${i + 1}`] = f.caseRatings[cid] || ''; });
+                return row;
+            });
+
+            // ═══ 因素条件指数表 ═══
+            result['比较法因素指数表'] = state.factors.map(f => {
+                const row: Record<string, string | number> = { 因素: f.name, 估价对象: 100 };
+                caseIds.forEach((cid, i) => { row[`案例${i + 1}`] = getFactorScore(f, cid); });
+                return row;
+            });
+
+            // ═══ 因素修正系数表 ═══
+            result['比较法修正系数表'] = state.factors.map(f => {
+                const row: Record<string, string> = { 因素: f.name };
+                caseIds.forEach((cid, i) => {
+                    const score = getFactorScore(f, cid);
+                    row[`案例${i + 1}`] = score > 0 ? `100/${score}` : '—';
+                });
+                return row;
+            });
+
+            localStorage.setItem(storageKey + ':result', JSON.stringify(result));
             undoStack.current = [];
             setUndoCount(0);
             setSaveMsg('已保存');
+            apiPost(`/api/projects/${projectId}/audit-logs`, {
+                action: 'sales-comp.calculate',
+                details: `比较法 — 最终单价: ¥${finalPriceRef.current.toFixed(0)}/㎡, ${state.cases.length} 个案例`,
+            }).catch(() => {});
         } catch {
             setSaveMsg('保存失败');
         }
@@ -437,6 +475,20 @@ export function MarketApproachConsole({ projectId }: Props) {
 
     // 组件卸载时清理 timer
     useEffect(() => () => clearTimeout(saveMsgTimer.current), []);
+
+    // 交易情况迁移：确保使用数值评分
+    useEffect(() => {
+        setState(p => {
+            const tf = p.factors.find(f => f.name === '交易情况');
+            if (tf && tf.subjectRating !== '100') {
+                return {
+                    ...p,
+                    factors: p.factors.map(f => f.id === tf.id ? { ...f, subjectRating: '100' } : f),
+                };
+            }
+            return p;
+        });
+    }, []);
 
     // 编辑态：正在编辑的因素ID + 草稿
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -581,6 +633,16 @@ export function MarketApproachConsole({ projectId }: Props) {
         }));
     }, [pushSnapshot]);
 
+    // ── 所有标准因素名称（供下拉选择）──
+    const factorNames = useMemo(() => {
+        const names = new Set<string>();
+        for (const f of factors) names.add(f.name);
+        return [...names];
+    }, [factors]);
+
+    // ── 自定义字段是否处于文本输入模式 ──
+    const [customFieldInputMode, setCustomFieldInputMode] = useState<Record<string, boolean>>({});
+
     // ── 案例字段 → 因素名称匹配表 ──
     const caseFieldMap = useMemo(() => {
         const map: Record<string, Record<string, string>> = {};
@@ -595,7 +657,7 @@ export function MarketApproachConsole({ projectId }: Props) {
         return map;
     }, [cases]);
 
-    // ── 案例自定义字段 → 因素评级自动同步 ──
+    // ── 实例字段 → 因素评级 自动同步（正向）──
     useEffect(() => {
         setState(p => {
             let changed = false;
@@ -614,6 +676,30 @@ export function MarketApproachConsole({ projectId }: Props) {
             return changed ? { ...p, factors: newFactors } : p;
         });
     }, [caseFieldMap]);
+
+    // ── 因素评级 → 实例字段 自动同步（反向）──
+    useEffect(() => {
+        setState(p => {
+            let changed = false;
+            const newCases = p.cases.map(c => {
+                if (!c.extras) return c;
+                const newExtras = { ...c.extras };
+                let caseChanged = false;
+                for (const f of p.factors) {
+                    const key = f.name;
+                    if (!(key in newExtras)) continue;
+                    const rating = f.caseRatings[c.id];
+                    if (rating !== undefined && newExtras[key] !== rating) {
+                        newExtras[key] = rating;
+                        caseChanged = true;
+                    }
+                }
+                if (caseChanged) changed = true;
+                return caseChanged ? { ...c, extras: newExtras } : c;
+            });
+            return changed ? { ...p, cases: newCases } : p;
+        });
+    }, [factors]);
 
     // 开始编辑
     const startEdit = useCallback((f: Factor) => {
@@ -655,6 +741,8 @@ export function MarketApproachConsole({ projectId }: Props) {
         return t;
     }, [adjustedPrices, weightMode, customWeights]);
 
+    finalPriceRef.current = finalUnitPrice;
+
     const weightSum = useMemo(() => Object.values(customWeights).reduce((a, b) => a + b, 0), [customWeights]);
 
     const groupedFactors = useMemo(() => {
@@ -664,8 +752,6 @@ export function MarketApproachConsole({ projectId }: Props) {
         return map;
     }, [factors]);
 
-    const getLevels = (f: Factor) => f.options ? f.options : [...DEFAULT_LEVELS] as string[];
-
     const CATEGORY_COLORS: Record<FactorCategory, string> = {
         transaction: 'border-l-blue-500', market: 'border-l-amber-500',
         location: 'border-l-emerald-500', physical: 'border-l-violet-500', rights: 'border-l-rose-500',
@@ -673,10 +759,10 @@ export function MarketApproachConsole({ projectId }: Props) {
 
     return (
         <div className="h-full overflow-auto bg-slate-50">
-            <div className="w-full px-6 py-6 space-y-5">
+            <div className="px-8 py-5 space-y-4">
                 {/* ── Header ── */}
                 <div className="flex items-center justify-between">
-                    <h2 className="text-xl font-bold tracking-tight text-slate-900">比较法</h2>
+                    <h1 className="page-heading">比较法</h1>
                     <div className="flex items-center gap-2">
                         {saveMsg && <span className={`text-xs ${saveMsg === '已保存' ? 'text-emerald-600' : 'text-red-500'}`}>{saveMsg}</span>}
                         {undoCount > 0 && (
@@ -688,7 +774,7 @@ export function MarketApproachConsole({ projectId }: Props) {
                                 撤销
                             </button>
                         )}
-                        <button onClick={handleSave} className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition-colors">
+                        <button onClick={handleSave} className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg shadow-sm card-shadow transition-colors">
                             <Save className="h-4 w-4" />保存
                         </button>
                     </div>
@@ -748,23 +834,75 @@ export function MarketApproachConsole({ projectId }: Props) {
                             {sharedExtraKeys.length > 0 && (
                                 <div className="pt-3 mt-2 border-t border-slate-100 space-y-1.5">
                                     {sharedExtraKeys.map(key => (
-                                        <div key={key} className="flex items-center gap-1">
+                                        <div key={key} className="flex items-center gap-1.5 mt-0.5">
                                             {c === cases[0] ? (
-                                                <input
-                                                    value={key}
-                                                    onChange={e => updateGlobalExtraKey(key, e.target.value)}
-                                                    placeholder="字段名"
-                                                    className="w-2/5 text-xs font-bold border border-slate-200 rounded px-1.5 py-0.5 outline-none focus:border-slate-400 bg-slate-50/50"
-                                                />
+                                                factorNames.includes(key) ? (
+                                                    // 已绑定标准因素 — 锁定显示
+                                                    <div className="w-2/5 h-7 flex items-center gap-1 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded px-2">
+                                                        <svg className="w-3 h-3 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                                                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                                        </svg>
+                                                        <span className="truncate">{key}</span>
+                                                    </div>
+                                                ) : customFieldInputMode[key] ? (
+                                                    // 自定义字段 — 文本输入模式
+                                                    <input
+                                                        value={key}
+                                                        onChange={e => updateGlobalExtraKey(key, e.target.value)}
+                                                        onBlur={() => setCustomFieldInputMode(p => ({ ...p, [key]: false }))}
+                                                        placeholder="输入字段名"
+                                                        autoFocus
+                                                        onKeyDown={e => { if (e.key === 'Enter') setCustomFieldInputMode(p => ({ ...p, [key]: false })); }}
+                                                        className="w-2/5 h-7 text-xs border border-blue-300 rounded px-2 outline-none focus:border-blue-400"
+                                                    />
+                                                ) : (
+                                                    // 自定义字段 — 下拉选择模式
+                                                    <select
+                                                        value="__custom__"
+                                                        onChange={e => {
+                                                            const val = e.target.value;
+                                                            if (val === '__custom__') {
+                                                                setCustomFieldInputMode(p => ({ ...p, [key]: true }));
+                                                            } else {
+                                                                updateGlobalExtraKey(key, val);
+                                                            }
+                                                        }}
+                                                        className="w-2/5 h-7 text-xs border border-slate-200 rounded px-2 outline-none focus:border-slate-400 bg-white text-slate-700 cursor-pointer"
+                                                    >
+                                                        <option value="__custom__">自定义字段</option>
+                                                        {factorNames.filter(fn => fn === key || !sharedExtraKeys.includes(fn)).map(fn => (
+                                                            <option key={fn} value={fn}>{fn}</option>
+                                                        ))}
+                                                    </select>
+                                                )
                                             ) : (
-                                                <span className="w-2/5 text-xs font-bold text-slate-500 truncate px-1.5 py-0.5">{key}</span>
+                                                <span className="w-2/5 h-7 text-xs text-slate-500 truncate flex items-center">{key}</span>
                                             )}
-                                            <input
-                                                value={c.extras?.[key] || ''}
-                                                onChange={e => updateCaseExtraValue(c.id, key, e.target.value)}
-                                                placeholder="值"
-                                                className="flex-1 text-xs font-bold border border-slate-200 rounded px-1.5 py-0.5 outline-none focus:border-slate-400 bg-slate-50/50"
-                                            />
+                                            {(() => {
+                                                const linkedFactor = factorNames.includes(key) ? factors.find(f => f.name === key) : undefined;
+                                                const displayValue = linkedFactor ? (linkedFactor.caseRatings[c.id] || '') : (c.extras?.[key] || '');
+                                                return (
+                                                    <input
+                                                        value={displayValue}
+                                                        onChange={e => {
+                                                            const val = e.target.value;
+                                                            if (linkedFactor) {
+                                                                pushSnapshot();
+                                                                setState(p => ({
+                                                                    ...p,
+                                                                    cases: p.cases.map(c2 => c2.id === c.id ? { ...c2, extras: { ...c2.extras, [key]: val } } : c2),
+                                                                    factors: p.factors.map(f => f.id === linkedFactor.id ? { ...f, caseRatings: { ...f.caseRatings, [c.id]: val } } : f),
+                                                                }));
+                                                            } else {
+                                                                updateCaseExtraValue(c.id, key, val);
+                                                            }
+                                                        }}
+                                                        placeholder="值"
+                                                        className="flex-1 h-7 text-xs border border-slate-200 rounded px-2 outline-none focus:border-slate-400"
+                                                    />
+                                                );
+                                            })()}
                                             {c === cases[0] && (
                                                 <button
                                                     type="button"
@@ -813,11 +951,139 @@ export function MarketApproachConsole({ projectId }: Props) {
                             {catFactors.map(factor => {
                                 const isEditing = editingId === factor.id;
                                 const draft = isEditing ? editDraft! : factor;
-                                const levels = getLevels(draft);
-                                return (<div key={factor.id}>
-                                    <div className={`grid text-sm items-center bg-white hover:bg-slate-50/80 transition-colors border-b border-slate-200 group ${isEditing ? 'ring-2 ring-blue-300 bg-blue-50/20' : ''}`} style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
-                                        {/* 因素名 */}
-                                        <div className="col-span-2 p-3 border-r border-slate-100 font-bold text-slate-800">
+                                {/* 交易情况 — 特殊2行布局 */}
+                                if (factor.name === '交易情况') {
+                                    const step = factor.step;
+                                    const scoreOptions = [
+                                        String(100 - 2 * step),
+                                        String(100 - 1 * step),
+                                        String(100),
+                                        String(100 + 1 * step),
+                                        String(100 + 2 * step),
+                                    ];
+                                    return (<div key={factor.id}>
+                                        <div className={`grid text-sm items-center bg-white hover:bg-slate-50/80 transition-colors border-b border-slate-200 group ${isEditing ? 'ring-2 ring-blue-300 bg-blue-50/20' : ''}`}
+                                            style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))`, gridTemplateRows: 'auto auto' }}>
+                                            {/* 修正因素 — 跨2行垂直居中 */}
+                                            <div className="col-span-2 p-3 border-r border-slate-100 font-bold text-slate-800 flex items-center" style={{ gridRow: '1 / 3' }}>
+                                                {isEditing ? (
+                                                    <input value={draft.name} onChange={e => setEditDraft({ ...draft, name: e.target.value })}
+                                                        className="w-full text-xs font-bold bg-white outline-none border border-blue-300 rounded px-1.5 py-1" />
+                                                ) : (
+                                                    <span className="text-xs">交易情况</span>
+                                                )}
+                                            </div>
+                                            {/* Row 1: 修正幅度 — 空白 */}
+                                            <div className="col-span-1 p-2 border-r border-slate-100" style={{ gridRow: '1' }} />
+                                            {/* Row 1: 估价对象 — 自由文本（定性描述） */}
+                                            <div className="col-span-2 p-2 border-r border-slate-100 bg-blue-50/30" style={{ gridRow: '1' }}>
+                                                <textarea
+                                                    value={isEditing ? (draft.notes['subject'] || '') : (factor.notes['subject'] || '')}
+                                                    onChange={e => {
+                                                        const raw = e.target.value;
+                                                        e.target.style.height = 'auto';
+                                                        e.target.style.height = e.target.scrollHeight + 'px';
+                                                        if (isEditing) {
+                                                            setEditDraft({ ...draft, notes: { ...draft.notes, subject: raw } });
+                                                        } else {
+                                                            pushSnapshot();
+                                                            updateFactor(factor.id, { notes: { ...factor.notes, subject: raw } });
+                                                        }
+                                                    }}
+                                                    rows={1}
+                                                    placeholder="估价对象实际情况..."
+                                                    className="w-full text-xs font-medium border border-blue-300 rounded p-1.5 outline-none bg-white resize-none overflow-hidden"
+                                                />
+                                            </div>
+                                            {/* Row 1: 各实例 — 自由文本（定性描述，存 notes） */}
+                                            {cases.map(c => {
+                                                const linkedValue = caseFieldMap[factor.name]?.[c.id];
+                                                const isLinked = !!linkedValue;
+                                                return (
+                                                    <div key={c.id} className="col-span-2 p-2 border-r border-slate-100 relative" style={{ gridRow: '1' }}>
+                                                        {isLinked ? (
+                                                            <div className="text-center" title={`来自实例${c.id}「${factor.name}」字段，不可修改`}>
+                                                                <span className="text-xs font-bold text-slate-500">{linkedValue}</span>
+                                                                <svg className="inline-block w-3 h-3 ml-1 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                                                                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                                                </svg>
+                                                            </div>
+                                                        ) : (
+                                                            <textarea
+                                                                value={isEditing ? (draft.notes[c.id] || '') : (factor.notes[c.id] || '')}
+                                                                onChange={e => {
+                                                                    const raw = e.target.value;
+                                                                    e.target.style.height = 'auto';
+                                                                    e.target.style.height = e.target.scrollHeight + 'px';
+                                                                    if (isEditing) {
+                                                                        setEditDraft({ ...draft, notes: { ...draft.notes, [c.id]: raw } });
+                                                                    } else {
+                                                                        pushSnapshot();
+                                                                        updateFactor(factor.id, { notes: { ...factor.notes, [c.id]: raw } });
+                                                                    }
+                                                                }}
+                                                                rows={1}
+                                                                placeholder={`实例${c.id}实际情况...`}
+                                                                className="w-full text-xs font-medium border border-blue-300 rounded p-1.5 outline-none bg-white resize-none overflow-hidden"
+                                                            />
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                            {/* 操作 — 跨2行 */}
+                                            <div className="col-span-1 p-1.5 flex items-center justify-center gap-0.5" style={{ gridRow: '1 / 3' }}>
+                                                {isEditing ? (<>
+                                                    <button onClick={saveEdit} className="text-emerald-600 hover:bg-emerald-50 p-1 rounded" title="保存"><Check className="w-4 h-4" /></button>
+                                                    <button onClick={cancelEdit} className="text-slate-400 hover:bg-slate-100 p-1 rounded" title="取消"><X className="w-4 h-4" /></button>
+                                                </>) : (<>
+                                                    <button onClick={() => startEdit(factor)} className="text-blue-600 text-xs font-bold hover:bg-blue-50 py-1 px-1.5 rounded transition-colors flex items-center gap-0.5">
+                                                        <Pencil className="w-3 h-3" />修改
+                                                    </button>
+                                                    <button onClick={() => removeFactor(factor.id)}
+                                                        className="text-slate-400 hover:text-red-500 hover:bg-red-50 p-1 rounded transition-colors opacity-0 group-hover:opacity-100" title="删除">
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </>)}
+                                            </div>
+                                            {/* Row 2: 修正幅度 — 数字输入框 */}
+                                            <div className="col-span-1 p-2 border-r border-slate-100 flex items-center justify-center bg-slate-50/50" style={{ gridRow: '2' }}>
+                                                {isEditing ? (
+                                                    <input type="number" value={draft.step} min={1} max={10}
+                                                        onChange={e => setEditDraft({ ...draft, step: parseInt(e.target.value) || 1 })}
+                                                        className="w-20 text-center text-xs font-bold border border-blue-300 rounded p-1.5 outline-none bg-white" />
+                                                ) : (
+                                                    <input type="number" value={factor.step} min={1} max={10}
+                                                        onChange={e => updateFactor(factor.id, { step: parseInt(e.target.value) || 1 })}
+                                                        className="w-20 text-center text-xs font-bold border border-slate-200 rounded p-1.5 outline-none bg-white text-slate-700 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+                                                )}
+                                            </div>
+                                            {/* Row 2: 估价对象 — 固定100 */}
+                                            <div className="col-span-2 p-2 border-r border-slate-100 bg-blue-50/30 flex items-center justify-center" style={{ gridRow: '2' }}>
+                                                <input type="number" value={100} disabled
+                                                    className="w-20 text-center text-xs font-bold border border-slate-200 rounded p-1.5 bg-slate-100 text-slate-700 outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+                                            </div>
+                                            {/* Row 2: 各实例 — 下拉选择框 */}
+                                            {cases.map(c => {
+                                                const rating = factor.caseRatings[c.id] || '100';
+                                                return (
+                                                    <div key={c.id} className="col-span-2 p-2 border-r border-slate-100 flex items-center justify-center" style={{ gridRow: '2' }}>
+                                                        <select value={rating}
+                                                            onChange={e => { pushSnapshot(); updateCaseRating(factor.id, c.id, e.target.value); }}
+                                                            className="w-20 text-center text-xs font-bold border border-slate-200 rounded p-1.5 outline-none cursor-pointer bg-white text-slate-700">
+                                                            {scoreOptions.map(o => <option key={o} value={o}>{o}</option>)}
+                                                        </select>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>);
+                                }
+                                                                return (<div key={factor.id}>
+                                    <div className={`grid text-sm items-center bg-white hover:bg-slate-50/80 transition-colors border-b border-slate-200 group ${isEditing ? 'ring-2 ring-blue-300 bg-blue-50/20' : ''}`}
+                                        style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))`, gridTemplateRows: 'auto auto' }}>
+                                        {/* 修正因素 — 跨2行垂直居中 */}
+                                        <div className="col-span-2 p-3 border-r border-slate-100 font-bold text-slate-800 flex items-center" style={{ gridRow: '1 / 3' }}>
                                             {isEditing ? (
                                                 <input value={draft.name} onChange={e => setEditDraft({ ...draft, name: e.target.value })}
                                                     className="w-full text-xs font-bold bg-white outline-none border border-blue-300 rounded px-1.5 py-1" />
@@ -825,60 +1091,34 @@ export function MarketApproachConsole({ projectId }: Props) {
                                                 <span className="text-xs">{factor.name}</span>
                                             )}
                                         </div>
-                                        {/* 修正幅度 — 所有因素都可编辑 */}
-                                        <div className="col-span-1 p-2 border-r border-slate-100 flex justify-center">
-                                            {isEditing ? (
-                                                <input type="number" value={draft.step} min={1} max={10}
-                                                    onChange={e => setEditDraft({ ...draft, step: parseInt(e.target.value) || 1 })}
-                                                    className="w-12 text-center text-xs font-bold border border-blue-300 rounded p-1 outline-none bg-white" />
-                                            ) : (
-                                                <div className="flex items-center justify-center bg-slate-50 border border-slate-200 rounded px-1.5 py-1 w-12">
-                                                    <input type="number" value={factor.step} min={1} max={10}
-                                                        onChange={e => updateFactor(factor.id, { step: parseInt(e.target.value) || 1 })}
-                                                        className="w-full text-center text-xs font-bold text-slate-700 bg-transparent outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
-                                                </div>
-                                            )}
+                                        {/* Row 1: 修正幅度 — 空白 */}
+                                        <div className="col-span-1 p-2 border-r border-slate-100" style={{ gridRow: '1' }} />
+                                        {/* Row 1: 估价对象 — 自由文本（定性描述） */}
+                                        <div className="col-span-2 p-2 border-r border-slate-100 bg-blue-50/30" style={{ gridRow: '1' }}>
+                                            <textarea
+                                                value={isEditing ? (draft.notes['subject'] || '') : (factor.notes['subject'] || '')}
+                                                onChange={e => {
+                                                    const raw = e.target.value;
+                                                    e.target.style.height = 'auto';
+                                                    e.target.style.height = e.target.scrollHeight + 'px';
+                                                    if (isEditing) {
+                                                        setEditDraft({ ...draft, notes: { ...draft.notes, subject: raw } });
+                                                    } else {
+                                                        pushSnapshot();
+                                                        updateFactor(factor.id, { notes: { ...factor.notes, subject: raw } });
+                                                    }
+                                                }}
+                                                rows={1}
+                                                placeholder="估价对象实际情况..."
+                                                className="w-full text-xs font-medium border border-blue-300 rounded p-1.5 outline-none bg-white resize-none overflow-hidden"
+                                            />
                                         </div>
-                                        {/* 估价对象 */}
-                                        <div className="col-span-2 p-2 border-r border-slate-100 bg-blue-50/30">
-                                            {isEditing ? (
-                                                <SmartCellInput value={draft.cellValues['subject']?.raw || draft.subjectRating}
-                                                    onChange={raw => {
-                                                        const cv = parseCellInput(raw);
-                                                        let nextCv = { ...draft.cellValues, subject: cv };
-                                                        const next = { ...draft };
-                                                        if (!raw.startsWith('=')) {
-                                                            next.subjectRating = raw;
-                                                            // 清除公式覆盖，回到枚举模式
-                                                            const { subject: _s, ...rest } = nextCv;
-                                                            void _s;
-                                                            nextCv = rest as typeof nextCv;
-                                                        }
-                                                        next.cellValues = nextCv;
-                                                        setEditDraft(next);
-                                                    }} options={levels} />
-                                            ) : factor.cellValues['subject']?.raw ? (
-                                                <div className="text-center" title={`公式: ${factor.cellValues['subject'].raw}`}>
-                                                    <span className="text-xs font-bold text-amber-700">{factor.cellValues['subject'].value ?? factor.cellValues['subject'].raw}</span>
-                                                    {factor.cellValues['subject'].error && <span className="block text-[10px] text-red-500">{factor.cellValues['subject'].error}</span>}
-                                                </div>
-                                            ) : (
-                                                <select value={factor.subjectRating} onChange={e => updateFactor(factor.id, { subjectRating: e.target.value })}
-                                                    className="w-full text-xs font-bold border border-transparent hover:border-blue-300 rounded p-1.5 outline-none cursor-pointer text-center text-blue-900 bg-white shadow-sm transition-all">
-                                                    {levels.map(l => <option key={l} value={l}>{l}</option>)}
-                                                </select>
-                                            )}
-                                        </div>
-                                        {/* 各实例 */}
+                                        {/* Row 1: 各实例 — 自由文本（定性描述，存 notes） */}
                                         {cases.map(c => {
-                                            const hasCellOverride = !!factor.cellValues[c.id]?.raw;
                                             const linkedValue = caseFieldMap[factor.name]?.[c.id];
-                                            const rating = factor.caseRatings[c.id] ?? '';
-                                            const score = getFactorScore(factor, c.id);
-                                            const sc = scoreColor(score);
                                             const isLinked = !!linkedValue;
                                             return (
-                                                <div key={c.id} className="col-span-2 p-2 border-r border-slate-100 relative">
+                                                <div key={c.id} className="col-span-2 p-2 border-r border-slate-100 relative" style={{ gridRow: '1' }}>
                                                     {isLinked ? (
                                                         <div className="text-center" title={`来自实例${c.id}「${factor.name}」字段，不可修改`}>
                                                             <span className="text-xs font-bold text-slate-500">{linkedValue}</span>
@@ -887,35 +1127,30 @@ export function MarketApproachConsole({ projectId }: Props) {
                                                                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                                                             </svg>
                                                         </div>
-                                                    ) : isEditing ? (
-                                                        <SmartCellInput value={draft.cellValues[c.id]?.raw || draft.caseRatings[c.id] || ''}
-                                                            onChange={raw => {
-                                                                const cv = parseCellInput(raw);
-                                                                const next = { ...draft, cellValues: { ...draft.cellValues, [c.id]: cv }, caseRatings: { ...draft.caseRatings } };
-                                                                if (!raw.startsWith('=')) {
-                                                                    next.caseRatings[c.id] = raw;
-                                                                    const { [c.id]: _, ...rest } = next.cellValues;
-                                                                    next.cellValues = rest;
-                                                                }
-                                                                setEditDraft(next);
-                                                            }} options={levels} />
-                                                    ) : hasCellOverride ? (
-                                                        <div className="text-center" title={`公式: ${factor.cellValues[c.id].raw}`}>
-                                                            <span className="text-xs font-bold text-amber-700">{factor.cellValues[c.id].value ?? factor.cellValues[c.id].raw}</span>
-                                                            {factor.cellValues[c.id].error && <span className="block text-[10px] text-red-500">{factor.cellValues[c.id].error}</span>}
-                                                        </div>
                                                     ) : (
-                                                        <select value={rating} onChange={e => updateCaseRating(factor.id, c.id, e.target.value)}
-                                                            className={`w-full text-xs font-bold border border-transparent hover:border-slate-300 rounded p-1.5 outline-none text-center transition-all ${score !== 100 ? (score < 100 ? 'text-red-700 bg-red-50' : 'text-emerald-700 bg-emerald-50') : 'text-slate-700 bg-white'}`}>
-                                                            {levels.map(l => <option key={l} value={l}>{l}</option>)}
-                                                        </select>
+                                                        <textarea
+                                                            value={isEditing ? (draft.notes[c.id] || '') : (factor.notes[c.id] || '')}
+                                                            onChange={e => {
+                                                                const raw = e.target.value;
+                                                                e.target.style.height = 'auto';
+                                                                e.target.style.height = e.target.scrollHeight + 'px';
+                                                                if (isEditing) {
+                                                                    setEditDraft({ ...draft, notes: { ...draft.notes, [c.id]: raw } });
+                                                                } else {
+                                                                    pushSnapshot();
+                                                                    updateFactor(factor.id, { notes: { ...factor.notes, [c.id]: raw } });
+                                                                }
+                                                            }}
+                                                            rows={1}
+                                                            placeholder={`实例${c.id}实际情况...`}
+                                                            className="w-full text-xs font-medium border border-blue-300 rounded p-1.5 outline-none bg-white resize-none overflow-hidden"
+                                                        />
                                                     )}
-                                                    {!isEditing && !hasCellOverride && !isLinked && score !== 100 && <span className={`absolute top-0 right-1 text-[10px] font-mono ${sc}`}>{score}</span>}
                                                 </div>
                                             );
                                         })}
-                                        {/* 操作 */}
-                                        <div className="col-span-1 p-1.5 flex items-center justify-center gap-0.5">
+                                        {/* 操作 — 跨2行 */}
+                                        <div className="col-span-1 p-1.5 flex items-center justify-center gap-0.5" style={{ gridRow: '1 / 3' }}>
                                             {isEditing ? (<>
                                                 <button onClick={saveEdit} className="text-emerald-600 hover:bg-emerald-50 p-1 rounded" title="保存"><Check className="w-4 h-4" /></button>
                                                 <button onClick={cancelEdit} className="text-slate-400 hover:bg-slate-100 p-1 rounded" title="取消"><X className="w-4 h-4" /></button>
@@ -923,38 +1158,51 @@ export function MarketApproachConsole({ projectId }: Props) {
                                                 <button onClick={() => startEdit(factor)} className="text-blue-600 text-xs font-bold hover:bg-blue-50 py-1 px-1.5 rounded transition-colors flex items-center gap-0.5">
                                                     <Pencil className="w-3 h-3" />修改
                                                 </button>
-                                                <button onClick={() => updateFactor(factor.id, { isExpanded: !factor.isExpanded })}
-                                                    className="text-slate-500 text-xs hover:bg-slate-100 py-1 px-1 rounded transition-colors">
-                                                    撰写{factor.isExpanded ? '▲' : '▼'}
-                                                </button>
                                                 <button onClick={() => removeFactor(factor.id)}
                                                     className="text-slate-400 hover:text-red-500 hover:bg-red-50 p-1 rounded transition-colors opacity-0 group-hover:opacity-100" title="删除">
                                                     <Trash2 className="w-3.5 h-3.5" />
                                                 </button>
                                             </>)}
                                         </div>
-                                    </div>
-                                    {/* 撰写面板 */}
-                                    {factor.isExpanded && (
-                                        <div className="border-b border-slate-200 bg-slate-50/50">
-                                            <div className="grid gap-0 px-0 py-3" style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
-                                                <div className="col-span-3 px-3"><span className="text-xs text-slate-400 block mb-1">修正说明</span></div>
-                                                <div className="col-span-2 px-2">
-                                                    <span className="text-xs text-blue-600 block mb-1">估价对象</span>
-                                                    <textarea value={factor.notes['subject'] || ''} onChange={e => updateFactor(factor.id, { notes: { ...factor.notes, subject: e.target.value } })}
-                                                        placeholder="估价对象说明..." className="w-full text-xs min-h-[56px] p-2 rounded border border-slate-200 bg-white outline-none resize-y text-slate-700 placeholder:text-slate-300" />
-                                                </div>
-                                                {cases.map(c => (
-                                                    <div key={c.id} className="col-span-2 px-2">
-                                                        <span className="text-xs text-slate-500 block mb-1">{c.name}</span>
-                                                        <textarea value={factor.notes[c.id] || ''} onChange={e => updateFactor(factor.id, { notes: { ...factor.notes, [c.id]: e.target.value } })}
-                                                            placeholder={`${c.name}说明...`} className="w-full text-xs min-h-[56px] p-2 rounded border border-slate-200 bg-white outline-none resize-y text-slate-700 placeholder:text-slate-300" />
-                                                    </div>
-                                                ))}
-                                                <div className="col-span-1" />
-                                            </div>
+                                        {/* Row 2: 修正幅度 — 数字输入框 */}
+                                        <div className="col-span-1 p-2 border-r border-slate-100 flex items-center justify-center bg-slate-50/50" style={{ gridRow: '2' }}>
+                                            {isEditing ? (
+                                                <input type="number" value={draft.step} min={1} max={10}
+                                                    onChange={e => setEditDraft({ ...draft, step: parseInt(e.target.value) || 1 })}
+                                                    className="w-20 text-center text-xs font-bold border border-blue-300 rounded p-1.5 outline-none bg-white" />
+                                            ) : (
+                                                <input type="number" value={factor.step} min={1} max={10}
+                                                    onChange={e => updateFactor(factor.id, { step: parseInt(e.target.value) || 1 })}
+                                                    className="w-20 text-center text-xs font-bold border border-slate-200 rounded p-1.5 outline-none bg-white text-slate-700 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+                                            )}
                                         </div>
-                                    )}
+                                        {/* Row 2: 估价对象 — 固定100（基准） */}
+                                        <div className="col-span-2 p-2 border-r border-slate-100 bg-blue-50/30 flex items-center justify-center" style={{ gridRow: '2' }}>
+                                            <input type="number" value={100} disabled
+                                                className="w-20 text-center text-xs font-bold border border-slate-200 rounded p-1.5 bg-slate-100 text-slate-700 outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+                                        </div>
+                                        {/* Row 2: 各实例 — 5档下拉打分 */}
+                                        {cases.map(c => {
+                                            const step = factor.step;
+                                            const scoreOptions = [
+                                                String(100 - 2 * step),
+                                                String(100 - 1 * step),
+                                                String(100),
+                                                String(100 + 1 * step),
+                                                String(100 + 2 * step),
+                                            ];
+                                            const rating = factor.caseRatings[c.id] || '100';
+                                            return (
+                                                <div key={c.id} className="col-span-2 p-2 border-r border-slate-100 flex items-center justify-center" style={{ gridRow: '2' }}>
+                                                    <select value={rating}
+                                                        onChange={e => { pushSnapshot(); updateCaseRating(factor.id, c.id, e.target.value); }}
+                                                        className="w-20 text-center text-xs font-bold border border-slate-200 rounded p-1.5 outline-none cursor-pointer bg-white text-slate-700">
+                                                        {scoreOptions.map(o => <option key={o} value={o}>{o}</option>)}
+                                                    </select>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
                                 </div>);
                             })}
                             <div className="grid bg-white border-b border-slate-200 last:border-b-0" style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>

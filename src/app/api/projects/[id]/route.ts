@@ -60,6 +60,16 @@ export const PATCH = withAuth(async (
         return NextResponse.json({ error: '项目不存在' }, { status: 404 });
     }
 
+    writeAuditLog({
+        action: AuditAction.PROJECT_UPDATE,
+        userId: session.userId,
+        username: session.username,
+        tenantId: session.tenantId,
+        targetId: projectId,
+        targetType: 'project',
+        details: `更新项目: ${updated.name}`,
+    });
+
     return NextResponse.json({ ok: true, project: updated });
 });
 
