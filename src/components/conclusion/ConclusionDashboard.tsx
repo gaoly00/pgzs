@@ -224,14 +224,8 @@ export function ConclusionDashboard({ projectId }: Props) {
             <div className="px-8 py-5 space-y-4">
                 {/* 页面标题 */}
                 <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground card-shadow">
-                            <CheckCircle2 className="h-5 w-5" />
-                        </div>
-                        <div>
-                            <h1 className="page-heading">估价结论</h1>
-                            <p className="page-subheading">综合各方法结果，确定最终估价</p>
-                        </div>
+                    <div>
+                            <h1 className="page-heading" style={{ fontSize: 14 }}>估价结论</h1>
                     </div>
                     <Button
                         onClick={handleSave}

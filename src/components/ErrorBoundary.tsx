@@ -55,19 +55,19 @@ export class ErrorBoundary extends Component<Props, State> {
                   />
                 </svg>
               </div>
-              <h2 className="text-lg font-semibold text-gray-900">出错了</h2>
+              <h2 className="text-lg font-semibold text-foreground">出错了</h2>
             </div>
 
-            <p className="mb-4 text-sm text-gray-600">
+            <p className="mb-4 text-[13px] text-muted-foreground">
               应用程序遇到了一个错误。请刷新页面重试，如果问题持续存在，请联系技术支持。
             </p>
 
             {this.state.error && (
-              <details className="mb-4 rounded border border-gray-200 bg-gray-50 p-3">
-                <summary className="cursor-pointer text-sm font-medium text-gray-700">
+              <details className="mb-4 rounded-lg border border-border bg-muted/50 p-3">
+                <summary className="cursor-pointer text-[13px] font-medium text-foreground">
                   错误详情
                 </summary>
-                <pre className="mt-2 overflow-auto text-xs text-gray-600">
+                <pre className="mt-2 overflow-auto text-[12px] text-muted-foreground">
                   {this.state.error.toString()}
                 </pre>
               </details>
@@ -75,7 +75,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
             <button
               onClick={() => window.location.reload()}
-              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+              className="w-full rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground hover:opacity-90 transition-opacity"
             >
               刷新页面
             </button>

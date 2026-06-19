@@ -80,13 +80,13 @@ export default function SettingsPage() {
         <div className="h-full overflow-auto bg-background">
             <div className="px-8 py-5 space-y-4">
             <div>
-                <h1 className="page-heading">设置</h1>
+                <h1 className="page-heading" style={{ fontSize: 14 }}>设置</h1>
                 <p className="page-subheading">个人设置与账号管理</p>
             </div>
 
             <div className="grid gap-6 md:grid-cols-2">
                 {/* 账户信息 */}
-                <Card className="md:col-span-2 shadow-sm border-slate-200 dark:border-slate-800">
+                <Card className="md:col-span-2 shadow-sm border-border dark:border-border">
                     <CardHeader>
                         <div className="flex items-center gap-3">
                             <div className="flex bg-slate-100 dark:bg-slate-800 p-2.5 rounded-full">
@@ -117,19 +117,19 @@ export default function SettingsPage() {
 
                 {/* 密码安全 */}
                 <Link href="/settings/security">
-                    <Card className="hover:border-blue-500 hover:shadow-md transition-all cursor-pointer h-full group border-slate-200 dark:border-slate-800">
+                    <Card className="hover:border-primary hover:shadow-md transition-all cursor-pointer h-full group border-border dark:border-border">
                         <CardHeader>
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-3">
-                                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950">
-                                        <ShieldCheck className="h-6 w-6 text-blue-600" />
+                                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent dark:bg-accent">
+                                        <ShieldCheck className="h-6 w-6 text-primary" />
                                     </div>
                                     <div>
-                                        <CardTitle className="text-lg group-hover:text-blue-600 transition-colors">安全设置</CardTitle>
+                                        <CardTitle className="text-lg group-hover:text-primary transition-colors">安全设置</CardTitle>
                                         <CardDescription>修改登录密码</CardDescription>
                                     </div>
                                 </div>
-                                <ArrowRight className="h-5 w-5 text-muted-foreground group-hover:text-blue-600 group-hover:translate-x-1 transition-all" />
+                                <ArrowRight className="h-5 w-5 text-muted-foreground group-hover:text-primary group-hover:translate-x-1 transition-all" />
                             </div>
                         </CardHeader>
                         <CardContent>
@@ -140,7 +140,7 @@ export default function SettingsPage() {
 
                 {/* 管理员工具 */}
                 <Link href="/admin/users">
-                    <Card className="hover:border-red-500 hover:shadow-md transition-all cursor-pointer h-full group border-slate-200 dark:border-slate-800">
+                    <Card className="hover:border-red-500 hover:shadow-md transition-all cursor-pointer h-full group border-border dark:border-border">
                         <CardHeader>
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-3">
@@ -163,7 +163,7 @@ export default function SettingsPage() {
             </div>
 
             {/* 报告模板管理 */}
-            <Card className="shadow-sm border-slate-200 dark:border-slate-800">
+            <Card className="shadow-sm border-border dark:border-border">
                 <CardHeader>
                     <div className="flex items-center gap-3">
                         <div className="flex bg-purple-100 dark:bg-purple-950 p-2.5 rounded-full">
@@ -218,7 +218,7 @@ export default function SettingsPage() {
 
                     {/* 上传 */}
                     <div className="flex items-center gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                        <input ref={fileRef} type="file" accept=".docx" className="text-sm text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
+                        <input ref={fileRef} type="file" accept=".docx" className="text-sm text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-accent file:text-primary hover:file:bg-accent" />
                         <Button size="sm" onClick={handleUpload} disabled={uploading} className="gap-1.5">
                             {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
                             上传

@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fortune-sheet/react/dist/index.css";
+@import "@arco-design/web-react/dist/css/arco.css";
 
 @plugin "@tailwindcss/typography";
 
@@ -10,7 +11,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -44,85 +45,83 @@
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 4px);
-  --radius-xl: calc(var(--radius) + 8px);
-  --radius-2xl: calc(var(--radius) + 12px);
-  --radius-3xl: calc(var(--radius) + 16px);
-  --radius-4xl: calc(var(--radius) + 20px);
+  --radius-xl: calc(var(--radius) + 6px);
+  --radius-2xl: calc(var(--radius) + 10px);
+  --radius-3xl: calc(var(--radius) + 14px);
+  --radius-4xl: calc(var(--radius) + 18px);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.06), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.06), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
 }
 
 /* ============================================================
-   Arco Design Pro Token System
-   Primary: #165DFF  Page-bg: #F2F3F5  Card: #FFF
-   Text: #1D2129 / #4E5969 / #86909C  Border: #E5E6EB
+   SmartVal Design System — Linear / Vercel inspired
    ============================================================ */
 
 :root {
-  --radius: 4px;
-  --background: #F2F3F5;
-  --foreground: #1D2129;
+  --radius: 6px;
+
+  /* ── Light Theme ── */
+  --background: #F8F8FB;
+  --foreground: #18182B;
   --card: #FFFFFF;
-  --card-foreground: #1D2129;
+  --card-foreground: #18182B;
   --popover: #FFFFFF;
-  --popover-foreground: #1D2129;
-  --primary: #165DFF;
+  --popover-foreground: #18182B;
+  --primary: #5E6AD2;
   --primary-foreground: #FFFFFF;
-  --secondary: #F2F3F5;
-  --secondary-foreground: #1D2129;
-  --muted: #F7F8FA;
-  --muted-foreground: #86909C;
-  --accent: #E8F3FF;
-  --accent-foreground: #165DFF;
-  --destructive: #F53F3F;
-  --border: #E5E6EB;
-  --input: #E5E6EB;
-  --ring: #165DFF;
-  --chart-1: #165DFF;
-  --chart-2: #00B42A;
-  --chart-3: #FF7D00;
-  --chart-4: #F53F3F;
-  --chart-5: #722ED1;
-  --sidebar: #FFFFFF;
-  --sidebar-foreground: #1D2129;
-  --sidebar-primary: #165DFF;
+  --secondary: #F2F2F7;
+  --secondary-foreground: #18182B;
+  --muted: #F2F2F7;
+  --muted-foreground: #8B8B9E;
+  --accent: #EDEDFD;
+  --accent-foreground: #5E6AD2;
+  --destructive: #EF4444;
+  --border: #E8E8F0;
+  --input: #E8E8F0;
+  --ring: #5E6AD2;
+  --chart-1: #5E6AD2;
+  --chart-2: #22C55E;
+  --chart-3: #F59E0B;
+  --chart-4: #EF4444;
+  --chart-5: #8B5CF6;
+
+  /* ── Sidebar — always dark ── */
+  --sidebar: #0D0D1A;
+  --sidebar-foreground: #C4C4D4;
+  --sidebar-primary: #6C72E8;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #F7F8FA;
-  --sidebar-accent-foreground: #1D2129;
-  --sidebar-border: #E5E6EB;
-  --sidebar-ring: #165DFF;
+  --sidebar-accent: #191933;
+  --sidebar-accent-foreground: #E0E0EA;
+  --sidebar-border: #1E1E38;
+  --sidebar-ring: #6C72E8;
 }
 
 .dark {
-  --background: #1A1A2E;
-  --foreground: #E8E8ED;
-  --card: #23233A;
-  --card-foreground: #E8E8ED;
-  --popover: #23233A;
-  --popover-foreground: #E8E8ED;
-  --primary: #4080FF;
+  --background: #0D0D1A;
+  --foreground: #E4E4EE;
+  --card: #16162A;
+  --card-foreground: #E4E4EE;
+  --popover: #16162A;
+  --popover-foreground: #E4E4EE;
+  --primary: #7C82F2;
   --primary-foreground: #FFFFFF;
-  --secondary: #2A2A42;
-  --secondary-foreground: #E8E8ED;
-  --muted: #2A2A42;
-  --muted-foreground: #7C7C94;
-  --accent: #1A3A6E;
-  --accent-foreground: #4080FF;
-  --destructive: #F53F3F;
-  --border: #33335A;
-  --input: #33335A;
-  --ring: #4080FF;
-  --chart-1: #4080FF;
-  --chart-2: #00B42A;
-  --chart-3: #FF7D00;
-  --chart-4: #F53F3F;
-  --chart-5: #722ED1;
-  --sidebar: #1E1E36;
-  --sidebar-foreground: #E8E8ED;
-  --sidebar-primary: #4080FF;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #2A2A42;
-  --sidebar-accent-foreground: #E8E8ED;
-  --sidebar-border: #33335A;
-  --sidebar-ring: #4080FF;
+  --secondary: #1C1C34;
+  --secondary-foreground: #E4E4EE;
+  --muted: #1C1C34;
+  --muted-foreground: #8E8EA4;
+  --accent: #1E1E42;
+  --accent-foreground: #8C92F8;
+  --destructive: #F87171;
+  --border: #24244A;
+  --input: #24244A;
+  --ring: #7C82F2;
+  --chart-1: #7C82F2;
+  --chart-2: #4ADE80;
+  --chart-3: #FBBF24;
+  --chart-4: #F87171;
+  --chart-5: #A78BFA;
 }
 
 @layer base {
@@ -137,74 +136,79 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* ── 页面布局 ── */
   .arco-page {
-    @apply p-4 md:p-5 space-y-4;
+    @apply p-6 md:p-8 space-y-5;
   }
 
   .arco-page-header {
-    @apply flex items-center justify-between;
+    @apply flex items-center justify-between gap-4;
   }
 
   .arco-page-title {
-    @apply text-xl font-semibold text-foreground;
+    @apply text-[15px] font-semibold text-foreground tracking-tight;
   }
 
   .arco-page-desc {
-    @apply text-sm text-muted-foreground mt-0.5;
+    @apply text-[13px] text-muted-foreground mt-1;
   }
 
-  /* ── Arco Pro 卡片 ── */
+  /* ── 卡片 ── */
   .arco-card {
-    @apply bg-card rounded-lg border border-border;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.06);
+    @apply bg-card rounded-xl border border-border/60 overflow-hidden;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.03);
+    transition: box-shadow 0.2s ease;
+  }
+  .arco-card:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
   }
 
   .arco-card-header {
-    @apply flex items-center justify-between px-5 py-4 border-b border-border;
+    @apply flex items-center justify-between px-5 py-4 border-b border-border/50;
   }
 
   .arco-card-title {
-    @apply text-base font-medium text-foreground;
+    @apply text-[15px] font-semibold text-foreground tracking-tight;
   }
 
   .arco-card-body {
     @apply p-5;
   }
 
-  /* ── Arco Pro 表格 ── */
+  /* ── 表格 ── */
   .arco-table-header {
-    @apply bg-muted text-xs font-medium text-muted-foreground uppercase tracking-wider;
+    @apply bg-muted/80 text-[12px] font-semibold text-muted-foreground uppercase tracking-wider;
     th, td {
-      @apply px-4 py-2.5 text-left;
+      @apply px-4 py-3 text-left;
     }
   }
 
   .arco-table-row {
-    @apply border-b border-border hover:bg-muted/50 transition-colors;
+    @apply border-b border-border/50 hover:bg-muted/40 transition-colors duration-150;
     td {
       @apply px-4 py-3;
     }
   }
 
-  /* ── Arco Pro 按钮 ── */
+  /* ── 按钮 ── */
   .arco-btn-primary {
-    @apply inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground
-           hover:opacity-90 transition-opacity;
+    @apply inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground
+           shadow-sm hover:opacity-90 active:scale-[0.98] transition-all duration-150;
   }
 
   .arco-btn-outline {
-    @apply inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-4 py-2 text-sm font-medium text-foreground
-           hover:bg-muted transition-colors;
+    @apply inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-4 py-2 text-[13px] font-medium text-foreground
+           hover:bg-muted active:scale-[0.98] transition-all duration-150;
   }
 
   .arco-btn-ghost {
-    @apply inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground
-           hover:bg-muted hover:text-foreground transition-colors;
+    @apply inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium text-muted-foreground
+           hover:bg-muted hover:text-foreground active:scale-[0.98] transition-all duration-150;
   }
 
-  /* ── Arco Pro 标签/徽章 ── */
+  /* ── 标签/徽章 ── */
   .arco-tag {
-    @apply inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-medium;
+    @apply inline-flex items-center rounded-md px-2.5 py-0.5 text-[12px] font-medium;
   }
 
   .arco-tag-default {
@@ -216,27 +220,27 @@
   }
 
   .arco-tag-success {
-    @apply bg-green-50 text-green-600;
+    @apply bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400;
   }
 
-  /* ── Arco Pro 输入框 ── */
+  /* ── 输入框 ── */
   .arco-input {
-    @apply h-9 rounded-md border border-border bg-card px-3 text-sm text-foreground
-           outline-none transition-colors placeholder:text-muted-foreground
-           focus:border-primary focus:ring-1 focus:ring-primary;
+    @apply h-9 rounded-lg border border-border bg-card px-3 text-[13px] text-foreground
+           outline-none transition-all duration-150 placeholder:text-muted-foreground
+           focus:border-primary/50 focus:ring-2 focus:ring-primary/10;
   }
 
-  /* ── Arco Pro 数据展示 ── */
+  /* ── 数据展示（统计卡片） ── */
   .arco-stat-label {
-    @apply text-xs text-muted-foreground mb-1;
+    @apply text-[12px] text-muted-foreground mb-1 font-medium;
   }
 
   .arco-stat-value {
-    @apply text-2xl font-semibold text-foreground font-mono;
+    @apply text-2xl font-bold text-foreground font-mono tracking-tight;
   }
 
   .arco-stat-unit {
-    @apply text-xs text-muted-foreground ml-1 font-normal;
+    @apply text-[13px] text-muted-foreground ml-1 font-normal;
   }
 }
 

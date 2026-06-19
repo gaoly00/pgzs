@@ -15,7 +15,7 @@ export default function ValuationMethodTabs({ projectId }: { projectId: string }
     const pathname = usePathname();
 
     return (
-        <div className="flex items-center space-x-1 bg-gray-100 p-1 border-b shrink-0">
+        <div className="flex items-center gap-0.5 bg-muted/60 p-1 rounded-xl shrink-0">
             {TABS.map((tab) => {
                 const href = `/projects/${projectId}/${tab.path}`;
                 const isActive = pathname.includes(`/${tab.path}`);
@@ -25,10 +25,10 @@ export default function ValuationMethodTabs({ projectId }: { projectId: string }
                         key={tab.key}
                         href={href}
                         className={cn(
-                            "px-4 py-2 text-sm font-medium rounded-t-md transition-colors border-b-2",
+                            "px-4 py-2 text-[13px] font-medium rounded-lg transition-all duration-150",
                             isActive
-                                ? "bg-white text-blue-600 border-blue-600 border-b-2"
-                                : "text-gray-500 hover:text-gray-700 hover:bg-gray-200 border-transparent"
+                                ? "bg-card text-primary shadow-sm"
+                                : "text-muted-foreground hover:text-foreground hover:bg-muted"
                         )}
                     >
                         {tab.label}

@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useSmartValStore } from '@/store';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Input as ArcoInput } from '@arco-design/web-react';
 import {
     Select,
     SelectContent,
@@ -35,18 +35,18 @@ import {
 
 /* ── Phase badge 颜色映射 ── */
 const PHASE_BADGE_STYLES: Record<string, string> = {
-    slate: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
-    blue: 'bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-300',
-    amber: 'bg-amber-100 text-amber-600 dark:bg-amber-900 dark:text-amber-300',
-    emerald: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900 dark:text-emerald-300',
-    gray: 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400',
+    slate: 'bg-muted text-muted-foreground',
+    blue: 'bg-accent text-accent-foreground',
+    amber: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400',
+    emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400',
+    gray: 'bg-muted text-muted-foreground',
 };
 
 function PhaseBadge({ phase }: { phase: string }) {
     const p = PROJECT_PHASES.find((x) => x.key === phase) ?? PROJECT_PHASES[0];
     return (
         <span
-            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${PHASE_BADGE_STYLES[p.color] ?? PHASE_BADGE_STYLES.slate}`}
+            className={`inline-flex items-center rounded-md px-2.5 py-0.5 text-[11px] font-semibold ${PHASE_BADGE_STYLES[p.color] ?? PHASE_BADGE_STYLES.slate}`}
         >
             {p.label}
         </span>
@@ -122,8 +122,8 @@ function ExpandedPanel({ project }: { project: Project }) {
     }, [dialogOpen, loadLogs]);
 
     return (
-        <div className="grid grid-cols-12 border-b border-gray-100 dark:border-gray-800">
-            <div className="col-span-12 bg-blue-50/30 dark:bg-blue-950/10 px-6 py-5">
+        <div className="grid grid-cols-12">
+            <div className="col-span-12 bg-accent/30 dark:bg-accent/10 px-6 py-5">
                 <div className="flex items-start justify-between gap-8">
                     {/* 左侧数据区 */}
                     <div className="flex-1 grid grid-cols-2 gap-x-12 gap-y-3">
@@ -216,7 +216,7 @@ function ExpandedPanel({ project }: { project: Project }) {
                             variant="outline"
                             disabled={deleting}
                             onClick={handleDelete}
-                            className="border-destructive/30 text-destructive hover:bg-destructive/5"
+                            className="border-destructive/20 text-destructive hover:bg-destructive/5 hover:border-destructive/40 transition-all duration-150"
                         >
                             <Trash2 className="mr-2 h-4 w-4" />
                             {deleting ? '删除中...' : '删除项目'}
@@ -265,7 +265,7 @@ export default function ProjectsPage() {
             <div className="px-8 py-5 space-y-4">
             <div className="arco-page-header">
                 <div>
-                    <h1 className="arco-page-title">项目管理</h1>
+                    <h1 className="arco-page-title" style={{ fontSize: 14 }}>项目管理</h1>
                     <p className="arco-page-desc">共 {projects.length} 个项目</p>
                 </div>
                 <Link href="/projects/new">
@@ -279,11 +279,14 @@ export default function ProjectsPage() {
             {/* 工具栏 */}
             {projects.length > 0 && (
                 <div className="flex items-center gap-3">
-                    <div className="relative flex-1 max-w-sm">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                        <Input placeholder="搜索项目名称、编号..." value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            className="pl-9 arco-input bg-muted" />
+                    <div className="flex-1 max-w-sm">
+                        <ArcoInput.Search
+                            placeholder="搜索项目名称、编号..."
+                            value={search}
+                            onChange={(v) => setSearch(v)}
+                            style={{ width: '100%' }}
+                            allowClear
+                        />
                     </div>
                     <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v as 'all' | ProjectValuationType)}>
                         <SelectTrigger className="w-[130px] arco-input bg-muted">
@@ -311,59 +314,61 @@ export default function ProjectsPage() {
 
             {/* 空状态 */}
             {projects.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-24">
-                    <div className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-950 mb-4">
-                        <Building2 className="h-8 w-8 text-blue-600" />
+                <div className="flex flex-col items-center justify-center py-32">
+                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent mb-5">
+                        <Building2 className="h-8 w-8 text-primary" />
                     </div>
-                    <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">暂无项目</h3>
-                    <p className="text-gray-400 text-sm mb-4">创建你的第一个估价项目</p>
+                    <h3 className="text-[17px] font-semibold text-foreground mb-1.5">暂无项目</h3>
+                    <p className="text-muted-foreground text-[13px] mb-5">创建你的第一个估价项目，开始评估之旅</p>
                     <Link href="/projects/new">
-                        <Button variant="outline"><Plus className="mr-2 h-4 w-4" />新建项目</Button>
+                        <Button><Plus className="mr-2 h-4 w-4" />新建项目</Button>
                     </Link>
                 </div>
             ) : filteredProjects.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16">
-                    <Search className="h-8 w-8 text-gray-300 mb-3" />
-                    <p className="text-gray-400 text-sm">没有找到匹配的项目</p>
-                    <Button variant="ghost" size="sm" className="mt-2" onClick={() => { setSearch(''); setTypeFilter('all'); setPhaseFilter('all'); }}>
+                <div className="flex flex-col items-center justify-center py-20">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-muted mb-4">
+                        <Search className="h-5 w-5 text-muted-foreground" />
+                    </div>
+                    <p className="text-muted-foreground text-[13px] mb-4">没有找到匹配的项目</p>
+                    <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setTypeFilter('all'); setPhaseFilter('all'); }}>
                         清除筛选
                     </Button>
                 </div>
             ) : (
                 <div className="arco-card">
-                    <div className="grid grid-cols-12 items-center bg-muted rounded-t-md px-4 py-2.5">
-                        <div className="col-span-2 text-muted-foreground font-bold uppercase tracking-wider text-xs">项目编号</div>
-                        <div className="col-span-4 text-muted-foreground font-bold uppercase tracking-wider text-xs">项目名称</div>
-                        <div className="col-span-2 text-muted-foreground font-bold uppercase tracking-wider text-xs">当前状态</div>
-                        <div className="col-span-2 text-muted-foreground font-bold uppercase tracking-wider text-xs text-center">更新时间</div>
-                        <div className="col-span-2 text-muted-foreground font-bold uppercase tracking-wider text-xs text-center">操作</div>
+                    <div className="grid grid-cols-12 items-center bg-muted/60 rounded-t-xl px-5 py-3">
+                        <div className="col-span-2 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider">项目编号</div>
+                        <div className="col-span-4 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider">项目名称</div>
+                        <div className="col-span-2 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider">当前状态</div>
+                        <div className="col-span-2 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider text-center">更新时间</div>
+                        <div className="col-span-2 text-muted-foreground font-semibold text-[11px] uppercase tracking-wider text-center">操作</div>
                     </div>
-                    <div className="border-x border-b border-border rounded-b-md overflow-hidden">
-                        {filteredProjects.map((project) => {
+                    <div className="border-x border-b border-border/40 rounded-b-xl overflow-hidden">
+                        {filteredProjects.map((project, idx) => {
                             const isExpanded = expandedId === project.id;
                             return (
                                 <div key={project.id}>
                                     <div
-                                        className={`grid grid-cols-12 items-center px-4 py-3 cursor-pointer transition-colors border-b border-border ${isExpanded ? 'bg-accent/30' : 'hover:bg-muted'}`}
+                                        className={`grid grid-cols-12 items-center px-5 py-3.5 cursor-pointer transition-all duration-150 border-b border-border/30 last:border-b-0 ${isExpanded ? 'bg-accent/20' : 'hover:bg-muted/60'}`}
                                         onClick={() => toggle(project.id)}
                                     >
-                                        <div className="col-span-2 text-sm text-gray-500 dark:text-gray-400 font-mono">
+                                        <div className="col-span-2 text-[13px] text-muted-foreground font-mono tracking-tight">
                                             {project.projectNumber || '—'}
                                         </div>
-                                        <div className="col-span-4 font-bold text-gray-800 dark:text-gray-100 text-sm truncate pr-4">
+                                        <div className="col-span-4 font-semibold text-foreground text-[13px] truncate pr-4">
                                             {project.name}
                                         </div>
                                         <div className="col-span-2">
                                             <PhaseBadge phase={project.status?.phase || 'draft'} />
                                         </div>
-                                        <div className="col-span-2 text-sm text-gray-500 dark:text-gray-400 text-center">
+                                        <div className="col-span-2 text-[13px] text-muted-foreground text-center">
                                             {fmtDate(project.updatedAt)}
                                         </div>
                                         <div className="col-span-2 flex justify-center">
-                                            <button className="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
+                                            <button className="p-1.5 rounded-lg hover:bg-muted transition-colors duration-150">
                                                 {isExpanded
-                                                    ? <ChevronUp className="h-4 w-4 text-gray-400" />
-                                                    : <ChevronDown className="h-4 w-4 text-gray-400" />
+                                                    ? <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                                                    : <ChevronDown className="h-4 w-4 text-muted-foreground" />
                                                 }
                                             </button>
                                         </div>
@@ -378,7 +383,7 @@ export default function ProjectsPage() {
 
             {/* 底部统计 */}
             {filteredProjects.length > 0 && filteredProjects.length !== projects.length && (
-                <p className="text-sm text-gray-400 text-center py-4">
+                <p className="text-[13px] text-muted-foreground text-center py-4">
                     显示 {filteredProjects.length} / {projects.length} 个项目
                 </p>
             )}

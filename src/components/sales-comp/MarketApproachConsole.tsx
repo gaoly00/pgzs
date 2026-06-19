@@ -762,7 +762,7 @@ export function MarketApproachConsole({ projectId }: Props) {
             <div className="px-8 py-5 space-y-4">
                 {/* ── Header ── */}
                 <div className="flex items-center justify-between">
-                    <h1 className="page-heading">比较法</h1>
+                    <h1 className="page-heading" style={{ fontSize: 14 }}>比较法</h1>
                     <div className="flex items-center gap-2">
                         {saveMsg && <span className={`text-xs ${saveMsg === '已保存' ? 'text-emerald-600' : 'text-red-500'}`}>{saveMsg}</span>}
                         {undoCount > 0 && (

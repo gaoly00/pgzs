@@ -18,45 +18,44 @@ export function Breadcrumbs() {
         const seg = segments[i];
         accumulatedPath += `/${seg}`;
 
-        // 1. Try Map First (Standard Names)
         if (METHOD_NAME_MAP[seg]) {
             crumbs.push({ label: METHOD_NAME_MAP[seg], href: accumulatedPath });
             continue;
         }
 
-        // 2. Project ID fallback
-        // Assume it's a project ID — try to look up the name
         const project = projects.find((p) => p.id === seg);
-
-        // If project found, use name. If not found, use the segment itself (capitalized) as fallback
         const fallbackLabel = seg.charAt(0).toUpperCase() + seg.slice(1);
-
-        crumbs.push({
-            label: project ? project.name : fallbackLabel,
-            href: accumulatedPath,
-        });
+        crumbs.push({ label: project ? project.name : fallbackLabel, href: accumulatedPath });
     }
 
+    if (crumbs.length === 0) return null;
+
     return (
-        <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        <nav className="flex items-center gap-1 text-[13px]" aria-label="面包屑导航">
             <Link
                 href="/projects"
-                className="flex items-center gap-1 hover:text-foreground transition-colors"
+                className="flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors duration-150 rounded-md px-1.5 py-0.5 hover:bg-muted"
             >
                 <Home className="h-3.5 w-3.5" />
             </Link>
-            {crumbs.map((crumb, i) => (
-                <span key={crumb.href} className="flex items-center gap-1.5">
-                    <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50" />
-                    {i === crumbs.length - 1 ? (
-                        <span className="font-medium text-foreground">{crumb.label}</span>
-                    ) : (
-                        <Link href={crumb.href} className="hover:text-foreground transition-colors">
-                            {crumb.label}
-                        </Link>
-                    )}
-                </span>
-            ))}
+            {crumbs.map((crumb, i) => {
+                const isLast = i === crumbs.length - 1;
+                return (
+                    <span key={crumb.href} className="flex items-center gap-1">
+                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50" />
+                        {isLast ? (
+                            <span className="font-medium text-foreground px-1.5 py-0.5">{crumb.label}</span>
+                        ) : (
+                            <Link
+                                href={crumb.href}
+                                className="text-muted-foreground hover:text-foreground transition-colors duration-150 rounded-md px-1.5 py-0.5 hover:bg-muted"
+                            >
+                                {crumb.label}
+                            </Link>
+                        )}
+                    </span>
+                );
+            })}
         </nav>
     );
 }

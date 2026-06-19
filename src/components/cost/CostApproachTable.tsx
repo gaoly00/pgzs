@@ -451,8 +451,7 @@ export function CostApproachTable({ projectId }: Props) {
             <div className="px-8 py-5 space-y-4">
                 <div className="arco-page-header">
                     <div>
-                        <h1 className="arco-page-title">成本法测算</h1>
-                        <p className="arco-page-desc">按成本法底稿格式进行费用、利润、折旧及重置成新价测算</p>
+                        <h1 className="arco-page-title" style={{ fontSize: 14 }}>成本法测算</h1>
                     </div>
                     <div className="flex items-center gap-3">
                         {saveMsg && <span className={`text-xs font-medium ${saveMsg === '已保存' ? 'text-emerald-600' : 'text-destructive'}`}>{saveMsg}</span>}

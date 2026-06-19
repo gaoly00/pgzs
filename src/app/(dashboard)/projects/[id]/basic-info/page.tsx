@@ -26,7 +26,7 @@ const PURPOSE_OPTIONS = [...PURPOSE_PREDEFINED, '其他'] as const;
 function Field({ label, htmlFor, children, className = '' }: { label: string; htmlFor?: string; children: React.ReactNode; className?: string }) {
   return (
     <div className={`space-y-2 ${className}`}>
-      <label htmlFor={htmlFor} className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500">
+      <label htmlFor={htmlFor} className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">
         {label}
       </label>
       {children}
@@ -35,7 +35,7 @@ function Field({ label, htmlFor, children, className = '' }: { label: string; ht
 }
 
 function inputCl(base = '') {
-  return `w-full rounded-xl border border-slate-200/60 bg-white px-4 py-3 text-sm font-bold text-slate-700 shadow-sm outline-none transition-all focus:border-slate-900 focus:ring-4 focus:ring-slate-900/5 ${base}`;
+  return `w-full rounded-xl border border-border/60 bg-card px-4 py-3 text-sm font-bold text-slate-700 shadow-sm outline-none transition-all focus:border-slate-900 focus:ring-4 focus:ring-slate-900/5 ${base}`;
 }
 
 function underlineCl(base = '') {
@@ -179,13 +179,13 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
                   value={key}
                   onChange={(e) => updateExtraKey(sectionKey, key, e.target.value)}
                   placeholder="字段名"
-                  className="w-1/3 rounded-lg border border-slate-200/60 bg-slate-50/50 px-3 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-slate-400"
+                  className="w-1/3 rounded-lg border border-border/60 bg-slate-50/50 px-3 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-slate-400"
                 />
                 <input
                   value={value}
                   onChange={(e) => updateExtraValue(sectionKey, key, e.target.value)}
                   placeholder="字段值"
-                  className="flex-1 rounded-lg border border-slate-200/60 bg-slate-50/50 px-3 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-slate-400"
+                  className="flex-1 rounded-lg border border-border/60 bg-slate-50/50 px-3 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-slate-400"
                 />
                 <button
                   type="button"
@@ -239,7 +239,7 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
 
   if (!project) {
     return (
-      <div className="flex items-center justify-center h-full text-sm text-slate-500">
+      <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
         项目未找到
       </div>
     );
@@ -254,7 +254,7 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
           {undoCount > 0 && (
             <button
               onClick={undo}
-              className="inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-100 transition-all"
+              className="inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-bold text-muted-foreground hover:bg-muted transition-all"
             >
               <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="1 4 1 10 7 10" />
@@ -296,15 +296,15 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
 
           <div className="grid grid-cols-2 gap-8">
             <div className="col-span-2 space-y-2">
-              <label className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500">项目全称</label>
+              <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">项目全称</label>
               <Input value={projectName} onChange={(e) => { pushSnapshot(); setProjectName(e.target.value); }} placeholder="输入项目全称，例如：XX市XX路抵押评估项目" className={inputCl()} />
             </div>
             <div className="space-y-2">
-              <label className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500">项目编号</label>
+              <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">项目编号</label>
               <Input value={projectNumber} onChange={(e) => { pushSnapshot(); setProjectNumber(e.target.value); }} placeholder="2026-VJ-001" className={inputCl('shadow-none')} />
             </div>
             <div className="space-y-2">
-              <label className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500">业务类型</label>
+              <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">业务类型</label>
               <Select value={projectType} onValueChange={(v) => handleTypeChange(v as ProjectValuationType)}>
                 <SelectTrigger className={inputCl('shadow-none')}>
                   <SelectValue />
@@ -316,11 +316,11 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
               </Select>
             </div>
             <div className="space-y-2">
-              <label className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500">价值时点</label>
+              <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">价值时点</label>
               <Input type="date" value={valuationDate} onChange={(e) => { pushSnapshot(); setValuationDate(e.target.value); }} className={inputCl('shadow-none')} />
             </div>
             <div className="space-y-2">
-              <label className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500">估价目的</label>
+              <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">估价目的</label>
               <Select value={purposeOther ? '其他' : (form.valuationPurpose || '')} onValueChange={(v) => up({ valuationPurpose: v })}>
                 <SelectTrigger className={inputCl('shadow-none')}>
                   <SelectValue placeholder="选择估价目的" />
@@ -334,7 +334,7 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
               )}
             </div>
             <div className="col-span-2 space-y-2">
-              <label className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500">估价方法</label>
+              <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">估价方法</label>
               <div className="flex flex-wrap gap-2">
                 {availMethods.map((m) => {
                   const active = valuationMethods.includes(m.key);
@@ -346,7 +346,7 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
                       className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-all ${
                         active
                           ? 'bg-slate-900 text-white shadow-md'
-                          : 'border border-slate-200 bg-white text-slate-500 hover:border-slate-400 hover:text-slate-900'
+                          : 'border border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground'
                       }`}
                     >
                       {m.label}
@@ -367,19 +367,19 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
             <p className="text-xs text-muted-foreground -mt-4">填写委托方基本信息，用于报告抬头与联系方式。</p>
           <div className="grid grid-cols-2 gap-8">
             <div className="col-span-2 space-y-2">
-              <label className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500">名称 / 姓名</label>
+              <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">名称 / 姓名</label>
               <Input value={form.clientInfo?.clientName || ''} onChange={(e) => upClient({ clientName: e.target.value })} placeholder="委托单位全称或个人姓名" className={inputCl()} />
             </div>
             <div className="space-y-2">
-              <label className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500">联系人</label>
+              <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">联系人</label>
               <Input value={form.clientInfo?.clientContact || ''} onChange={(e) => upClient({ clientContact: e.target.value })} placeholder="联系人姓名" className={inputCl('shadow-none')} />
             </div>
             <div className="space-y-2">
-              <label className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500">联系电话</label>
+              <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">联系电话</label>
               <Input type="tel" value={form.clientInfo?.clientPhone || ''} onChange={(e) => upClient({ clientPhone: e.target.value })} placeholder="联系电话" className={inputCl('shadow-none')} />
             </div>
             <div className="col-span-2 space-y-2">
-              <label className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500">通讯地址</label>
+              <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">通讯地址</label>
               <Input value={form.clientInfo?.clientAddress || ''} onChange={(e) => upClient({ clientAddress: e.target.value })} placeholder="委托人通讯地址" className={inputCl('shadow-none')} />
             </div>
           </div>
@@ -396,12 +396,12 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
           <div>
             <div className="mb-8">
               <h3 className="text-lg font-black tracking-tighter">权属证书信息</h3>
-              <p className="mt-1 text-xs text-slate-500">证书类型决定下方填写字段，切换时已填内容不会丢失。</p>
+              <p className="mt-1 text-xs text-muted-foreground">证书类型决定下方填写字段，切换时已填内容不会丢失。</p>
             </div>
 
             {/* 证书类型 — 第一个表单字段 */}
             <div className="max-w-xs mb-8">
-              <label className="block text-xs font-black uppercase tracking-[0.2em] text-slate-500 mb-2">证书类型</label>
+              <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground mb-2">证书类型</label>
               <Select value={certType || 'unified'} onValueChange={(v) => upCert({ certType: v as 'unified' | 'separate' })}>
                 <SelectTrigger className={inputCl('shadow-none')}>
                   <SelectValue />
@@ -453,7 +453,7 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
                 </Field>
                 <Field label="剩余年限">
                   <div className="flex items-center gap-2 border-b border-slate-100 py-2">
-                    <span className="text-sm font-black text-slate-900">
+                    <span className="text-sm font-black text-foreground">
                       {(() => {
                         const end = form.certificate?.usageEndDate;
                         if (!end) return '—';
@@ -461,7 +461,7 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
                         return years > 0 ? years.toFixed(1) : '0.0';
                       })()}
                     </span>
-                    <span className="text-xs font-bold text-slate-500 uppercase">Years</span>
+                    <span className="text-xs font-bold text-muted-foreground uppercase">Years</span>
                   </div>
                 </Field>
                 <Field label="登记日期" htmlFor="rd">
@@ -567,7 +567,7 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
             onChange={(e) => up({ notes: e.target.value })}
             rows={4}
             placeholder="在此输入需要补充说明的内容..."
-            className="w-full rounded-2xl border border-slate-200/60 bg-slate-50/30 p-6 text-sm font-medium text-slate-700 outline-none transition-all focus:bg-white focus:ring-4 focus:ring-slate-900/5 resize-none"
+            className="w-full rounded-2xl border border-border/60 bg-slate-50/30 p-6 text-sm font-medium text-slate-700 outline-none transition-all focus:bg-card focus:ring-4 focus:ring-slate-900/5 resize-none"
           />
           <SectionExtras sectionKey="notes" />
           </div>

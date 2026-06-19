@@ -2,18 +2,18 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Settings, Building2, PanelLeftClose, PanelLeft, Menu, Shield } from 'lucide-react';
+import {
+    LayoutDashboard, Settings, Building2, Menu as MenuIcon, PanelLeft, PanelLeftClose, Shield, ChevronRight,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import * as VisuallyHidden from '@radix-ui/react-visually-hidden';
 import { useCurrentUser, type UserRole } from '@/components/auth/require-role';
 
-// 导航项配置（新增可见角色）
 interface NavItem {
     href: string;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
-    /** 哪些角色可以看到此导航项，undefined = 所有角色可见 */
     visibleRoles?: UserRole[];
 }
 
@@ -23,149 +23,132 @@ const navItems: NavItem[] = [
     { href: '/settings', label: '设置', icon: Settings },
 ];
 
-// ============================================================
-// 侧边栏内容（桌面/移动端共用）
-// ============================================================
-function SidebarContent({
-    collapsed,
-    onNavClick,
-}: {
-    collapsed: boolean;
-    onNavClick?: () => void;
-}) {
+function SidebarContent({ collapsed, onNavClick }: { collapsed: boolean; onNavClick?: () => void }) {
     const pathname = usePathname();
     const { user } = useCurrentUser();
     const userRole = (user?.role || 'valuer') as UserRole;
 
-    // 根据角色过滤可见导航项
     const visibleItems = navItems.filter((item) => {
         if (!item.visibleRoles) return true;
         return item.visibleRoles.includes(userRole);
     });
 
+    const isActive = (href: string) => {
+        if (href === '/projects') return pathname === '/projects' || pathname.startsWith('/projects/');
+        return pathname.startsWith(href);
+    };
+
     return (
-        <div className="flex h-full flex-col">
-            {/* Logo — Arco 风格 */}
+        <div className="flex h-full flex-col bg-sidebar">
+            {/* Logo */}
             <div className={cn(
-                'flex h-14 items-center border-b border-border shrink-0',
-                collapsed ? 'justify-center px-2' : 'gap-2.5 px-4',
+                'flex h-14 items-center border-b border-sidebar-border shrink-0',
+                collapsed ? 'justify-center px-2' : 'gap-2.5 px-3',
             )}>
-                <div className="flex h-8 w-8 items-center justify-center rounded bg-primary text-primary-foreground shrink-0">
-                    <LayoutDashboard className="h-4 w-4" />
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sidebar-primary shrink-0">
+                    <LayoutDashboard className="h-4 w-4 text-sidebar-primary-foreground" />
                 </div>
                 {!collapsed && (
-                    <div className="min-w-0">
-                        <h1 className="text-base font-semibold text-foreground truncate">SmartVal</h1>
-                        <p className="text-[10px] text-muted-foreground truncate">估价管理系统</p>
+                    <div className="min-w-0 flex-1">
+                        <h1 className="font-semibold text-sidebar-foreground text-[15px] tracking-tight">评估助手</h1>
+                        <p className="text-[11px] text-sidebar-foreground/50 leading-none mt-0.5">SmartVal</p>
                     </div>
                 )}
             </div>
 
-            {/* 导航 — Arco 风格激活态 */}
-            <nav className={cn('flex-1 space-y-1 py-3', collapsed ? 'px-1.5' : 'px-3')}>
-                {visibleItems.map((item) => {
-                    const isActive = pathname.startsWith(item.href);
-                    return (
-                        <Link
-                            key={item.href}
-                            href={item.href}
-                            onClick={onNavClick}
-                            title={collapsed ? item.label : undefined}
-                            className={cn(
-                                'flex items-center rounded text-sm font-medium transition-colors',
-                                collapsed
-                                    ? 'justify-center h-9 w-full'
-                                    : 'gap-3 px-3 py-2',
-                                isActive
-                                    ? 'bg-primary/10 text-primary'
-                                    : 'text-foreground/70 hover:bg-muted hover:text-foreground',
-                            )}
-                        >
-                            <item.icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-primary' : 'text-foreground/50')} />
-                            {!collapsed && <span className="truncate">{item.label}</span>}
-                        </Link>
-                    );
-                })}
+            {/* 导航 */}
+            <nav className={cn('flex-1 overflow-y-auto py-3', collapsed ? 'px-2' : 'px-2.5')}>
+                <div className="space-y-0.5">
+                    {visibleItems.map((item) => {
+                        const active = isActive(item.href);
+                        return (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                onClick={onNavClick}
+                                className={cn(
+                                    'flex items-center gap-3 rounded-lg transition-all duration-150 group',
+                                    collapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2',
+                                    active
+                                        ? 'bg-sidebar-primary/15 text-sidebar-primary'
+                                        : 'text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent',
+                                )}
+                                title={collapsed ? item.label : undefined}
+                            >
+                                <item.icon className={cn(
+                                    'h-4 w-4 shrink-0 transition-transform duration-200',
+                                    active && 'text-sidebar-primary',
+                                    !collapsed && 'group-hover:translate-x-0.5',
+                                )} />
+                                {!collapsed && (
+                                    <>
+                                        <span className="text-[13px] font-medium flex-1">{item.label}</span>
+                                        {active && <ChevronRight className="h-3.5 w-3.5 text-sidebar-primary opacity-0 group-hover:opacity-100 transition-opacity" />}
+                                    </>
+                                )}
+                            </Link>
+                        );
+                    })}
+                </div>
             </nav>
 
             {/* 底部 */}
-            <div className={cn('border-t border-border p-3 shrink-0', collapsed ? 'text-center' : '')}>
-                <p className="text-[10px] text-muted-foreground">{collapsed ? 'v0.1' : 'SmartVal v0.1'}</p>
+            <div className={cn(
+                'border-t border-sidebar-border shrink-0',
+                collapsed ? 'py-3 text-center' : 'px-4 py-3',
+            )}>
+                <p className="text-[11px] text-sidebar-foreground/40">
+                    {collapsed ? 'v1' : 'SmartVal v0.1'}
+                </p>
             </div>
         </div>
     );
 }
 
-// ============================================================
-// 桌面端侧边栏（固定定位，支持折叠）
-// ============================================================
-export function DesktopSidebar({
-    collapsed,
-    onToggle,
-}: {
-    collapsed: boolean;
-    onToggle: () => void;
-}) {
+// 桌面端侧边栏
+export function DesktopSidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
     return (
         <aside
             className={cn(
-                'hidden md:flex fixed left-0 top-0 z-40 h-screen flex-col border-r border-border bg-card transition-[width] duration-200 ease-in-out',
-                collapsed ? 'w-14' : 'w-44',
+                'hidden md:flex fixed left-0 top-0 z-40 h-screen flex-col transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]',
+                collapsed ? 'w-14' : 'w-56',
             )}
         >
-            {/* 折叠按钮（右上角） */}
             <button
                 type="button"
                 onClick={onToggle}
-                title={collapsed ? '展开侧边栏' : '折叠侧边栏'}
-                className="absolute -right-3 top-[18px] z-50 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card shadow-sm hover:bg-muted transition-colors"
+                title={collapsed ? '展开侧栏' : '折叠侧栏'}
+                className="absolute -right-3 top-[18px] z-50 flex h-6 w-6 items-center justify-center rounded-full border border-sidebar-border bg-sidebar shadow-md hover:bg-sidebar-accent transition-colors duration-150"
             >
                 {collapsed
-                    ? <PanelLeft className="h-3 w-3 text-muted-foreground" />
-                    : <PanelLeftClose className="h-3 w-3 text-muted-foreground" />
+                    ? <PanelLeft className="h-3 w-3 text-sidebar-foreground/60" />
+                    : <PanelLeftClose className="h-3 w-3 text-sidebar-foreground/60" />
                 }
             </button>
-
             <SidebarContent collapsed={collapsed} />
         </aside>
     );
 }
 
-// ============================================================
-// 移动端侧边栏（Sheet Drawer）
-// ============================================================
-export function MobileSidebar({
-    open,
-    onOpenChange,
-}: {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-}) {
+// 移动端侧边栏
+export function MobileSidebar({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent side="left" className="w-56 p-0">
-                {/* 隐藏标题以满足无障碍要求 */}
-                <VisuallyHidden.Root>
-                    <SheetTitle>导航菜单</SheetTitle>
-                </VisuallyHidden.Root>
+            <SheetContent side="left" className="w-64 p-0 border-r-0">
+                <VisuallyHidden.Root><SheetTitle>导航菜单</SheetTitle></VisuallyHidden.Root>
                 <SidebarContent collapsed={false} onNavClick={() => onOpenChange(false)} />
             </SheetContent>
         </Sheet>
     );
 }
 
-// ============================================================
-// 移动端汉堡菜单按钮（用于 Header）
-// ============================================================
 export function MobileMenuButton({ onClick }: { onClick: () => void }) {
     return (
         <button
-            type="button"
-            onClick={onClick}
-            className="md:hidden flex items-center justify-center h-8 w-8 rounded-md hover:bg-muted transition-colors mr-2"
-            title="打开菜单"
+            type="button" onClick={onClick}
+            className="md:hidden flex items-center justify-center h-8 w-8 rounded-lg hover:bg-muted transition-colors duration-150 mr-2"
         >
-            <Menu className="h-5 w-5 text-muted-foreground" />
+            <MenuIcon className="h-5 w-5" />
         </button>
     );
 }

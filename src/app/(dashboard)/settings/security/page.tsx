@@ -72,14 +72,14 @@ export default function ChangePasswordPage() {
             </div>
 
             <div className="max-w-lg mx-auto p-6 mt-8">
-                <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-border dark:border-border overflow-hidden">
                     {/* 头部装饰 */}
                     <div className="h-1.5 bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500" />
 
                     <div className="p-8">
                         <div className="flex items-center gap-3 mb-6">
-                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950">
-                                <ShieldCheck className="h-5 w-5 text-blue-600" />
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent dark:bg-accent">
+                                <ShieldCheck className="h-5 w-5 text-primary" />
                             </div>
                             <div>
                                 <h2 className="text-lg font-semibold">修改密码</h2>

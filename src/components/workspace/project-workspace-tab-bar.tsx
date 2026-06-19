@@ -27,15 +27,15 @@ export function ProjectWorkspaceTabBar({ projectId }: { projectId: string }) {
     const isDashboard = pathname === basePath || pathname === basePath + '/';
 
     return (
-        <div className="shrink-0 border-t bg-white dark:bg-slate-950 flex items-center h-10 px-1 overflow-x-auto scrollbar-none">
+        <div className="shrink-0 border-t border-border/40 bg-card flex items-center h-11 px-2 overflow-x-auto scrollbar-none">
             {/* Dashboard entry */}
             <Link
                 href={basePath}
                 className={`
-                    inline-flex items-center gap-1.5 px-3 h-8 text-xs font-medium rounded-md whitespace-nowrap transition-colors shrink-0
+                    inline-flex items-center gap-1.5 px-3 h-8 text-[12px] font-medium rounded-lg whitespace-nowrap transition-all duration-150 shrink-0
                     ${isDashboard
-                        ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
-                        : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800'
+                        ? 'bg-accent text-accent-foreground'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                     }
                 `}
             >
@@ -44,7 +44,7 @@ export function ProjectWorkspaceTabBar({ projectId }: { projectId: string }) {
             </Link>
 
             {/* Separator */}
-            <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-1 shrink-0" />
+            <div className="w-px h-5 bg-border mx-1 shrink-0" />
 
             {/* Method tabs */}
             {visibleTabs.map((tab) => {
@@ -55,10 +55,10 @@ export function ProjectWorkspaceTabBar({ projectId }: { projectId: string }) {
                         href={`${basePath}/${tab.routeSlug}`}
                         title={tab.label}
                         className={`
-                            inline-flex items-center px-3 h-8 text-xs font-medium rounded-md whitespace-nowrap transition-colors shrink-0
+                            inline-flex items-center px-3 h-8 text-[12px] font-medium rounded-lg whitespace-nowrap transition-all duration-150 shrink-0
                             ${isActive
-                                ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
-                                : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800'
+                                ? 'bg-accent text-accent-foreground'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                             }
                         `}
                     >

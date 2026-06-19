@@ -498,8 +498,7 @@ export default function IncomeApproachTable({ projectId }: Props) {
             <div className="px-8 py-5 space-y-4">
                 <div className="arco-page-header">
                     <div>
-                        <h1 className="arco-page-title">收益法测算</h1>
-                        <p className="arco-page-desc">基于租金收入与运营费用，计算年净收益与持有期价值</p>
+                        <h1 className="arco-page-title" style={{ fontSize: 14 }}>收益法测算</h1>
                     </div>
                     <div className="flex items-center gap-2">
                         {saveMsg && <span className={`text-xs font-medium ${saveMsg === '已保存' ? 'text-emerald-600' : 'text-destructive'}`}>{saveMsg}</span>}
