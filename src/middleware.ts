@@ -15,7 +15,7 @@ const COOKIE_NAME = 'sv_session';
 const PROTECTED_PREFIXES = ['/projects', '/settings', '/admin'];
 
 // 公开路径（不需要认证）
-const PUBLIC_PATHS = ['/login', '/register', '/api/auth', '/forgot-password'];
+const PUBLIC_PATHS = ['/api/auth'];
 
 /** 验证 cookie 的 HMAC 签名 */
 async function verifyCookieSignature(cookieValue: string): Promise<boolean> {
@@ -48,7 +48,7 @@ export async function middleware(request: NextRequest) {
     // 检查 session cookie 是否存在
     const sessionCookie = request.cookies.get(COOKIE_NAME)?.value;
     if (!sessionCookie) {
-        const loginUrl = new URL('/login', request.url);
+        const loginUrl = new URL('/', request.url);
         loginUrl.searchParams.set('from', pathname);
         return NextResponse.redirect(loginUrl);
     }
@@ -57,7 +57,7 @@ export async function middleware(request: NextRequest) {
     const valid = await verifyCookieSignature(sessionCookie);
     if (!valid) {
         // 签名无效，清除伪造的 cookie 并重定向
-        const loginUrl = new URL('/login', request.url);
+        const loginUrl = new URL('/', request.url);
         loginUrl.searchParams.set('from', pathname);
         const response = NextResponse.redirect(loginUrl);
         response.cookies.delete(COOKIE_NAME);

@@ -65,6 +65,11 @@ export async function POST(request: NextRequest) {
         const userId = uuidv4();
         const tenantId = `tenant_${uuidv4().slice(0, 8)}`;
         const role = normalized === 'admin' ? 'admin' : 'valuer';
+
+        // 先确保租户记录存在（users.tenant_id 外键引用 tenants.id，
+        // 必须先插入 tenants 才能插入 users，否则 FOREIGN KEY constraint failed）
+        ensureTenantExists(tenantId, `${normalized}的租户`);
+
         createUser({
             id: userId,
             username: normalized,
@@ -74,7 +79,7 @@ export async function POST(request: NextRequest) {
             createdAt: new Date().toISOString(),
         });
 
-        // 确保租户记录存在
+        // 确保租户记录存在（幂等，上方已创建）
         ensureTenantExists(tenantId, `${normalized}的租户`);
 
         // 创建会话

@@ -19,6 +19,7 @@ describe('Project Repository', () => {
     const project: ServerProject = {
       id: 'test-project-001',
       tenantId: testTenantId,
+      userId: testUserId,
       name: 'Test Project',
       projectNumber: 'PRJ-001',
       projectType: 'real-estate',
@@ -37,7 +38,7 @@ describe('Project Repository', () => {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    createProject(testTenantId, project);
+    createProject(testTenantId, testUserId, project);
     testProjectId = project.id;
   });
 
@@ -52,6 +53,7 @@ describe('Project Repository', () => {
       const newProject: ServerProject = {
         id: 'test-project-002',
         tenantId: testTenantId,
+      userId: testUserId,
         name: 'New Test Project',
         projectNumber: 'PRJ-002',
         projectType: 'real-estate',
@@ -71,8 +73,8 @@ describe('Project Repository', () => {
         updatedAt: new Date().toISOString(),
       };
 
-      createProject(testTenantId, newProject);
-      const retrieved = getProject(testTenantId, newProject.id);
+      createProject(testTenantId, testUserId, newProject);
+      const retrieved = getProject(testTenantId, newProject.id, testUserId);
 
       expect(retrieved).toBeDefined();
       expect(retrieved?.name).toBe('New Test Project');
@@ -82,7 +84,7 @@ describe('Project Repository', () => {
 
   describe('getProject', () => {
     it('should retrieve an existing project', () => {
-      const project = getProject(testTenantId, testProjectId);
+      const project = getProject(testTenantId, testProjectId, testUserId);
 
       expect(project).toBeDefined();
       expect(project?.id).toBe(testProjectId);
@@ -91,19 +93,19 @@ describe('Project Repository', () => {
     });
 
     it('should return null for non-existent project', () => {
-      const project = getProject(testTenantId, 'non-existent-id');
+      const project = getProject(testTenantId, 'non-existent-id', testUserId);
       expect(project).toBeNull();
     });
 
     it('should enforce tenant isolation', () => {
-      const project = getProject('different-tenant', testProjectId);
+      const project = getProject('different-tenant', testProjectId, testUserId);
       expect(project).toBeNull();
     });
   });
 
   describe('listProjects', () => {
     it('should list all projects for a tenant', () => {
-      const projects = listProjects(testTenantId);
+      const { projects } = listProjects(testTenantId, testUserId);
 
       expect(projects).toBeDefined();
       expect(projects.length).toBeGreaterThan(0);
@@ -111,7 +113,7 @@ describe('Project Repository', () => {
     });
 
     it('should return empty array for tenant with no projects', () => {
-      const projects = listProjects('empty-tenant');
+      const { projects } = listProjects('empty-tenant', testUserId);
       expect(projects).toEqual([]);
     });
 
@@ -146,6 +148,7 @@ describe('Project Repository', () => {
       const otherProject: ServerProject = {
         id: 'other-project-001',
         tenantId: 'other-tenant',
+        userId: 'other-user',
         name: 'Other Project',
         projectNumber: 'OTHER-001',
         projectType: 'real-estate',
@@ -164,9 +167,9 @@ describe('Project Repository', () => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
-      createProject('other-tenant', otherProject);
+      createProject('other-tenant', testUserId, otherProject);
 
-      const projects = listProjects(testTenantId);
+      const { projects } = listProjects(testTenantId, testUserId);
       expect(projects.every(p => p.tenantId === testTenantId)).toBe(true);
 
       // Cleanup
@@ -178,7 +181,7 @@ describe('Project Repository', () => {
 
   describe('updateProject', () => {
     it('should update project fields', () => {
-      const updated = updateProject(testTenantId, testProjectId, {
+      const updated = updateProject(testTenantId, testProjectId, testUserId, {
         name: 'Updated Project Name',
         gfa: 1500,
       });
@@ -190,40 +193,40 @@ describe('Project Repository', () => {
     });
 
     it('should return null for non-existent project', () => {
-      const updated = updateProject(testTenantId, 'non-existent', { name: 'Test' });
+      const updated = updateProject(testTenantId, 'non-existent', testUserId, { name: 'Test' });
       expect(updated).toBeNull();
     });
 
     it('should enforce tenant isolation', () => {
-      const updated = updateProject('different-tenant', testProjectId, { name: 'Hacked' });
+      const updated = updateProject('different-tenant', testProjectId, testUserId, { name: 'Hacked' });
       expect(updated).toBeNull();
 
       // Verify original unchanged
-      const original = getProject(testTenantId, testProjectId);
+      const original = getProject(testTenantId, testProjectId, testUserId);
       expect(original?.name).toBe('Test Project');
     });
   });
 
   describe('deleteProject', () => {
     it('should delete a project', () => {
-      const success = deleteProject(testTenantId, testProjectId);
+      const success = deleteProject(testTenantId, testProjectId, testUserId);
       expect(success).toBe(true);
 
-      const deleted = getProject(testTenantId, testProjectId);
+      const deleted = getProject(testTenantId, testProjectId, testUserId);
       expect(deleted).toBeNull();
     });
 
     it('should return false for non-existent project', () => {
-      const success = deleteProject(testTenantId, 'non-existent');
+      const success = deleteProject(testTenantId, 'non-existent', testUserId);
       expect(success).toBe(false);
     });
 
     it('should enforce tenant isolation', () => {
-      const success = deleteProject('different-tenant', testProjectId);
+      const success = deleteProject('different-tenant', testProjectId, testUserId);
       expect(success).toBe(false);
 
       // Verify project still exists
-      const project = getProject(testTenantId, testProjectId);
+      const project = getProject(testTenantId, testProjectId, testUserId);
       expect(project).toBeDefined();
     });
   });

@@ -1,7 +1,8 @@
 /**
  * 项目 Repository — SQLite
  *
- * 保持函数签名不变，API 路由无需改动。
+ * 🚨 数据隔离红线：所有 SELECT/UPDATE/DELETE 必须同时匹配 userId + tenantId。
+ *    绝对禁止仅凭 tenantId 或 projectId 查询，防止跨用户数据泄露。
  */
 
 import { getDb } from '@/lib/db/index';
@@ -14,6 +15,7 @@ function rowToProject(r: any): SharedProject {
     return {
         id: r.id,
         tenantId: r.tenant_id,
+        userId: r.user_id,
         name: r.name,
         projectNumber: r.project_number || undefined,
         projectType: r.project_type,
@@ -36,29 +38,50 @@ function rowToProject(r: any): SharedProject {
     };
 }
 
-export function listProjects(tenantId: string): ServerProject[] {
+/** 列出当前用户在指定租户下的所有项目（支持分页） */
+export function listProjects(
+    tenantId: string,
+    userId: string,
+    page = 1,
+    pageSize = 20,
+): { projects: ServerProject[]; total: number } {
     const db = getDb();
-    const rows = db.prepare('SELECT * FROM projects WHERE tenant_id = ?').all(tenantId) as any[];
-    return rows.map(rowToProject);
+    const where = 'WHERE tenant_id = ? AND user_id = ?';
+
+    // 总数
+    const countRow = db.prepare(`SELECT COUNT(*) as total FROM projects ${where}`).get(tenantId, userId) as any;
+    const total = countRow.total;
+
+    // 分页查询
+    const offset = (page - 1) * pageSize;
+    const rows = db.prepare(
+        `SELECT * FROM projects ${where} ORDER BY updated_at DESC LIMIT ? OFFSET ?`
+    ).all(tenantId, userId, pageSize, offset) as any[];
+
+    return { projects: rows.map(rowToProject), total };
 }
 
-export function getProject(tenantId: string, projectId: string): ServerProject | null {
+/** 获取单个项目（双重校验：tenantId + userId） */
+export function getProject(tenantId: string, projectId: string, userId: string): ServerProject | null {
     const db = getDb();
-    const row = db.prepare('SELECT * FROM projects WHERE tenant_id = ? AND id = ?').get(tenantId, projectId) as any;
+    const row = db.prepare(
+        'SELECT * FROM projects WHERE tenant_id = ? AND id = ? AND user_id = ?'
+    ).get(tenantId, projectId, userId) as any;
     if (!row) return null;
     return rowToProject(row);
 }
 
-export function createProject(tenantId: string, project: ServerProject): void {
+/** 创建项目（强制写入 userId） */
+export function createProject(tenantId: string, userId: string, project: ServerProject): void {
     const db = getDb();
     db.prepare(
-        `INSERT INTO projects (id, tenant_id, name, project_number, project_type, valuation_date,
+        `INSERT INTO projects (id, tenant_id, user_id, name, project_number, project_type, valuation_date,
          property_type, gfa, address, valuation_methods, sales_anchors, sales_result,
          extracted_metrics, custom_fields, template_id, report_content, status, basic_info,
          created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
-        project.id, tenantId, project.name, project.projectNumber || null,
+        project.id, tenantId, userId, project.name, project.projectNumber || null,
         project.projectType, project.valuationDate, project.propertyType,
         project.gfa, project.address,
         JSON.stringify(project.valuationMethods),
@@ -73,8 +96,14 @@ export function createProject(tenantId: string, project: ServerProject): void {
     );
 }
 
-export function updateProject(tenantId: string, projectId: string, patch: Partial<ServerProject>): ServerProject | null {
-    const existing = getProject(tenantId, projectId);
+/** 更新项目（三重校验：id + tenantId + userId） */
+export function updateProject(
+    tenantId: string,
+    projectId: string,
+    userId: string,
+    patch: Partial<ServerProject>
+): ServerProject | null {
+    const existing = getProject(tenantId, projectId, userId);
     if (!existing) return null;
 
     const merged = {
@@ -82,6 +111,7 @@ export function updateProject(tenantId: string, projectId: string, patch: Partia
         ...patch,
         id: existing.id,
         tenantId: existing.tenantId,
+        userId: existing.userId,
         updatedAt: new Date().toISOString(),
     };
 
@@ -91,7 +121,7 @@ export function updateProject(tenantId: string, projectId: string, patch: Partia
          property_type=?, gfa=?, address=?, valuation_methods=?, sales_anchors=?,
          sales_result=?, extracted_metrics=?, custom_fields=?, template_id=?,
          report_content=?, status=?, basic_info=?, updated_at=?
-         WHERE id=? AND tenant_id=?`
+         WHERE id=? AND tenant_id=? AND user_id=?`
     ).run(
         merged.name, merged.projectNumber || null, merged.projectType,
         merged.valuationDate, merged.propertyType, merged.gfa, merged.address,
@@ -104,14 +134,17 @@ export function updateProject(tenantId: string, projectId: string, patch: Partia
         JSON.stringify(merged.status),
         JSON.stringify(merged.basicInfo || {}),
         merged.updatedAt,
-        projectId, tenantId,
+        projectId, tenantId, userId,
     );
 
     return merged;
 }
 
-export function deleteProject(tenantId: string, projectId: string): boolean {
+/** 删除项目（双重校验：projectId + tenantId + userId） */
+export function deleteProject(tenantId: string, projectId: string, userId: string): boolean {
     const db = getDb();
-    const result = db.prepare('DELETE FROM projects WHERE id = ? AND tenant_id = ?').run(projectId, tenantId);
+    const result = db.prepare(
+        'DELETE FROM projects WHERE id = ? AND tenant_id = ? AND user_id = ?'
+    ).run(projectId, tenantId, userId);
     return result.changes > 0;
 }

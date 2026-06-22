@@ -225,7 +225,7 @@ export function ConclusionDashboard({ projectId }: Props) {
                 {/* 页面标题 */}
                 <div className="flex items-center justify-between">
                     <div>
-                            <h1 className="page-heading" style={{ fontSize: 14 }}>估价结论</h1>
+                        <h1 className="text-lg font-semibold text-foreground tracking-tight">估价结论</h1>
                     </div>
                     <Button
                         onClick={handleSave}

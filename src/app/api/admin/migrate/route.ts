@@ -35,11 +35,12 @@ export const POST = withAuth(async (request: NextRequest, session) => {
             for (const p of projects) {
                 // 如果服务端已存在同名或同 id 的项目，这里为防冲突可以直接按新项目建，或者跳过
                 // 稳妥起见，直接覆盖迁移（保留原 id）
-                const existing = getProject(session.tenantId, p.id);
+                const existing = getProject(session.tenantId, p.id, session.userId);
                 if (!existing) {
                     const serverProject = {
                         ...p,
                         tenantId: session.tenantId,
+                        userId: session.userId,
                         // 补齐字段
                         salesAnchors: p.salesAnchors || {},
                         salesResult: p.salesResult || { unitPrice: null, totalValue: null },
@@ -48,7 +49,7 @@ export const POST = withAuth(async (request: NextRequest, session) => {
                         status: p.status || { isDirty: false, reportGeneratedAt: null },
                         createdBy: session.userId,
                     };
-                    createProject(session.tenantId, serverProject);
+                    createProject(session.tenantId, session.userId, serverProject);
 
                     // 如果存在 sheetData，则拆分存入 sheet 库
                     if (p.sheetData) {

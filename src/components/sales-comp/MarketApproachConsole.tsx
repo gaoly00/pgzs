@@ -18,6 +18,15 @@ import {
     Check,
     Trash2,
 } from 'lucide-react';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { toast } from 'sonner';
+import { VALUATION_TEMPLATES, type FactorTemplateItem } from '@/constants/valuation-templates';
 
 // ═══════════════════════════════════════════════════════════════
 // 〇、安全公式解析器
@@ -110,7 +119,7 @@ function evalSafeExpr(expr: string): number {
 // 一、类型定义
 // ═══════════════════════════════════════════════════════════════
 
-type FactorCategory = 'transaction' | 'market' | 'location' | 'physical' | 'rights';
+export type FactorCategory = 'transaction' | 'market' | 'location' | 'physical' | 'rights';
 
 const CATEGORY_LABELS: Record<FactorCategory, string> = {
     transaction: '一、交易情况修正',
@@ -264,26 +273,18 @@ function getRankScores(options: readonly string[], step: number): Record<string,
  * 实例好于估价对象 → 系数 < 100（需下调）
  */
 function getFactorScore(factor: Factor, caseId: string): number {
-    // 公式覆盖优先
     const cv = factor.cellValues[caseId];
-    if (cv && cv.value !== null && cv.value !== undefined) return cv.value;
+    if (cv?.value != null) return cv.value;
 
     const caseRating = factor.caseRatings[caseId];
-    if (!caseRating) return 100; // 未设置，不修正
+    if (!caseRating) return 100;
 
-    // 数值评分：估价对象 / 实例 × 100
     const caseNum = parseFloat(caseRating);
-    const subjNum = parseFloat(factor.subjectRating);
-    if (!isNaN(caseNum) && !isNaN(subjNum) && caseNum !== 0) {
-        return Math.round((subjNum / caseNum) * 10000) / 100;
-    }
+    if (isNaN(caseNum) || caseNum === 0) return 100;
 
-    const scores = factor.scores ?? getRankScores(factor.options ?? [...DEFAULT_LEVELS], factor.step);
-    const subjectScore = scores[factor.subjectRating] ?? 100;
-    const caseScore = scores[caseRating] ?? 100;
-    if (caseScore === 0) return 100;
-    // 单项修正系数 = 估价对象分值 / 实例分值 × 100
-    return Math.round((subjectScore / caseScore) * 100);
+    // 百分制相对打分法：估价对象永远是基准 100 分
+    const subjectScore = 100;
+    return Math.round((subjectScore / caseNum) * 10000) / 100;
 }
 
 /** 综合修正系数 = 连乘 (各单项修正系数 / 100) */
@@ -294,7 +295,7 @@ function calcComprehensiveCoefficient(factors: Factor[], caseId: string): number
         const score = getFactorScore(f, caseId);
         product *= score === 0 ? 1 : score / 100;
     }
-    return product;
+    return Math.round(product * 10000) / 10000;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -340,8 +341,51 @@ function checkSpread(adjustedPrices: { caseId: string; caseName: string; price: 
 interface Props { projectId: string; }
 
 export function MarketApproachConsole({ projectId }: Props) {
-    const storageKey = `smartval:market-approach:${projectId}`;
+    const storageKey = `smartval:market-approach:v4:${projectId}`;
+    const templateKey = `smartval:template:${projectId}`;
+    const [template, setTemplate] = useState(() => {
+        if (typeof window !== 'undefined') {
+            return (localStorage.getItem(templateKey) as any) || 'residential';
+        }
+        return 'residential';
+    });
     const [saveMsg, setSaveMsg] = useState<string | null>(null);
+
+    /** 根据模板构建 factors，生成唯一 id 并初始化 caseRatings */
+    function buildFactorsFromTemplate(items: FactorTemplateItem[]): Factor[] {
+        let id = 0;
+        const caseIds = DEFAULT_CASES.map(c => c.id);
+        return items.map(item => {
+            const f: Factor = {
+                id: `f_${++id}`,
+                category: item.category,
+                name: item.name,
+                dictionaryType: item.dictionaryType,
+                step: item.step,
+                subjectRating: item.subjectRating,
+                caseRatings: {},
+                options: item.options ? [...item.options] : undefined,
+                scores: item.scores ? { ...item.scores } : undefined,
+                notes: {},
+                isExpanded: false,
+                isCustom: false,
+                cellValues: {},
+            };
+            for (const cid of caseIds) {
+                f.caseRatings[cid] = '100';
+            }
+            return f;
+        });
+    }
+
+    /** 切换模板 */
+    function handleTemplateChange(key: string) {
+        setTemplate(key as any);
+        localStorage.setItem(templateKey, key);
+        const items = VALUATION_TEMPLATES[key as keyof typeof VALUATION_TEMPLATES].factors;
+        setState(p => ({ ...p, factors: buildFactorsFromTemplate(items as FactorTemplateItem[]) }));
+        toast.success(`已切换为「${VALUATION_TEMPLATES[key as keyof typeof VALUATION_TEMPLATES].label}」模板，打分已重置`);
+    }
     const saveMsgTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
     const [state, setState] = useState<ConsoleState>(() => {
@@ -352,12 +396,13 @@ export function MarketApproachConsole({ projectId }: Props) {
                 if (raw) return JSON.parse(raw) as ConsoleState;
             } catch { /* 解析失败则用默认值 */ }
         }
-        const factors = buildDefaultFactors();
+        const items = VALUATION_TEMPLATES[template as keyof typeof VALUATION_TEMPLATES].factors;
+        const factors = buildFactorsFromTemplate(items as FactorTemplateItem[]);
         const caseIds = DEFAULT_CASES.map(c => c.id);
         for (const f of factors) {
             for (const cid of caseIds) {
                 if (!f.caseRatings[cid]) {
-                    f.caseRatings[cid] = f.subjectRating;
+                    f.caseRatings[cid] = "100";
                 }
             }
         }
@@ -504,15 +549,15 @@ export function MarketApproachConsole({ projectId }: Props) {
         pushSnapshot();
         setState(p => ({ ...p, factors: p.factors.map(f => f.id === fId ? { ...f, ...patch } : f) }));
     }, [pushSnapshot]);
-    const updateCaseRating = useCallback((fId: string, caseId: string, rating: string) => {
+    const updateCaseRating = useCallback((fId: string, caseId: string, rating: number) => {
         pushSnapshot();
-        setState(p => ({ ...p, factors: p.factors.map(f => f.id === fId ? { ...f, caseRatings: { ...f.caseRatings, [caseId]: rating } } : f) }));
+        setState(p => ({ ...p, factors: p.factors.map(f => f.id === fId ? { ...f, caseRatings: { ...f.caseRatings, [caseId]: String(rating) } } : f) }));
     }, [pushSnapshot]);
     const addCustomFactor = useCallback((category: FactorCategory) => {
         pushSnapshot();
         setState(p => {
             const f = createDefaultFactor(category, '自定义因素', 2, { isCustom: true });
-            for (const c of p.cases) f.caseRatings[c.id] = f.subjectRating;
+            for (const c of p.cases) f.caseRatings[c.id] = "100";
             return { ...p, factors: [...p.factors, f] };
         });
     }, [pushSnapshot]);
@@ -540,7 +585,7 @@ export function MarketApproachConsole({ projectId }: Props) {
                 extras: newExtras,
             };
             for (const f of p.factors) {
-                f.caseRatings[nextId] = f.subjectRating;
+                f.caseRatings[nextId] = "100";
             }
             return {
                 ...p,
@@ -710,21 +755,38 @@ export function MarketApproachConsole({ projectId }: Props) {
     const cancelEdit = useCallback(() => {
         setEditingId(null); setEditDraft(null);
     }, []);
-    // 保存编辑
+    // 保存编辑——先清洗 caseRatings（公式求值、空值兜底、乱码过滤）
     const saveEdit = useCallback(() => {
         if (!editDraft) return;
+        const cleaned = JSON.parse(JSON.stringify(editDraft)) as Factor;
+        for (const cid of Object.keys(cleaned.caseRatings)) {
+            const raw = cleaned.caseRatings[cid];
+            if (raw === '' || raw == null) {
+                cleaned.caseRatings[cid] = '100';
+            } else if (typeof raw === 'string' && raw.startsWith('=')) {
+                const expr = raw.slice(1).trim();
+                const cv = parseCellInput('=' + expr);
+                cleaned.caseRatings[cid] = cv.value != null ? String(Math.round(cv.value * 10000) / 10000) : '100';
+            } else {
+                const n = Number(raw);
+                cleaned.caseRatings[cid] = isNaN(n) ? '100' : String(n);
+            }
+        }
         pushSnapshot();
-        updateFactor(editDraft.id, editDraft);
+        updateFactor(cleaned.id, cleaned);
         setEditingId(null); setEditDraft(null);
     }, [editDraft, updateFactor, pushSnapshot]);
 
     // --- Computed ---
     const gridCols = 6 + cases.length * 2;  // 固定6列 + 每实例2列
-    const adjustedPrices = useMemo(() => cases.map(c => ({
-        caseId: c.id, caseName: c.name,
-        coefficient: calcComprehensiveCoefficient(factors, c.id),
-        price: c.basePrice * calcComprehensiveCoefficient(factors, c.id),
-    })), [cases, factors]);
+    const adjustedPrices = useMemo(() => cases.map(c => {
+        const coeff = calcComprehensiveCoefficient(factors, c.id);
+        return {
+            caseId: c.id, caseName: c.name,
+            coefficient: coeff,
+            price: Math.round(c.basePrice * coeff),
+        };
+    }), [cases, factors]);
 
     const compliance = useMemo(() => {
         const c1 = checkSingleFactor(factors, cases);
@@ -762,7 +824,22 @@ export function MarketApproachConsole({ projectId }: Props) {
             <div className="px-8 py-5 space-y-4">
                 {/* ── Header ── */}
                 <div className="flex items-center justify-between">
-                    <h1 className="page-heading" style={{ fontSize: 14 }}>比较法</h1>
+                    <div className="flex items-center gap-6">
+                        <h1 className="page-heading" style={{ fontSize: 14 }}>比较法</h1>
+                        <div className="flex items-center gap-2">
+                            <span className="text-sm text-muted-foreground">修正因素模板</span>
+                            <Select value={template} onValueChange={handleTemplateChange}>
+                                <SelectTrigger className="h-8 w-[140px] text-xs">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {Object.entries(VALUATION_TEMPLATES).map(([key, t]) => (
+                                        <SelectItem key={key} value={key}>{t.label}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
                     <div className="flex items-center gap-2">
                         {saveMsg && <span className={`text-xs ${saveMsg === '已保存' ? 'text-emerald-600' : 'text-red-500'}`}>{saveMsg}</span>}
                         {undoCount > 0 && (
@@ -1065,13 +1142,25 @@ export function MarketApproachConsole({ projectId }: Props) {
                                             </div>
                                             {/* Row 2: 各实例 — 下拉选择框 */}
                                             {cases.map(c => {
-                                                const rating = factor.caseRatings[c.id] || '100';
+                                                if (isEditing) {
+                                                    const draftRating = draft.caseRatings?.[c.id] ?? 100;
+                                                    return (
+                                                        <div key={c.id} className="col-span-2 p-2 border-r border-slate-100 flex items-center justify-center" style={{ gridRow: '2' }}>
+                                                            <Input type="text" value={draftRating}
+                                                                onChange={e => setEditDraft({ ...draft, caseRatings: { ...draft.caseRatings, [c.id]: e.target.value } })}
+                                                                className="w-20 text-center text-xs font-bold" />
+                                                        </div>
+                                                    );
+                                                }
+                                                const rating = String(factor.caseRatings?.[c.id] ?? 100);
+                                                const currentVal = Number(factor.caseRatings?.[c.id] ?? 100);
+                                                const displayOptions = [...new Set([...scoreOptions, ...(Number.isFinite(currentVal) ? [currentVal] : [])])].sort((a, b) => a - b);
                                                 return (
                                                     <div key={c.id} className="col-span-2 p-2 border-r border-slate-100 flex items-center justify-center" style={{ gridRow: '2' }}>
                                                         <select value={rating}
-                                                            onChange={e => { pushSnapshot(); updateCaseRating(factor.id, c.id, e.target.value); }}
+                                                            onChange={e => { pushSnapshot(); updateCaseRating(factor.id, c.id, Number(e.target.value)); }}
                                                             className="w-20 text-center text-xs font-bold border border-slate-200 rounded p-1.5 outline-none cursor-pointer bg-white text-slate-700">
-                                                            {scoreOptions.map(o => <option key={o} value={o}>{o}</option>)}
+                                                            {displayOptions.map(o => <option key={o} value={o}>{o}</option>)}
                                                         </select>
                                                     </div>
                                                 );
@@ -1191,16 +1280,28 @@ export function MarketApproachConsole({ projectId }: Props) {
                                                 String(100 + 1 * step),
                                                 String(100 + 2 * step),
                                             ];
-                                            const rating = factor.caseRatings[c.id] || '100';
-                                            return (
-                                                <div key={c.id} className="col-span-2 p-2 border-r border-slate-100 flex items-center justify-center" style={{ gridRow: '2' }}>
-                                                    <select value={rating}
-                                                        onChange={e => { pushSnapshot(); updateCaseRating(factor.id, c.id, e.target.value); }}
-                                                        className="w-20 text-center text-xs font-bold border border-slate-200 rounded p-1.5 outline-none cursor-pointer bg-white text-slate-700">
-                                                        {scoreOptions.map(o => <option key={o} value={o}>{o}</option>)}
-                                                    </select>
-                                                </div>
-                                            );
+                                            if (isEditing) {
+                                                    const draftRating = draft.caseRatings?.[c.id] ?? 100;
+                                                    return (
+                                                        <div key={c.id} className="col-span-2 p-2 border-r border-slate-100 flex items-center justify-center" style={{ gridRow: '2' }}>
+                                                            <Input type="text" value={draftRating}
+                                                                onChange={e => setEditDraft({ ...draft, caseRatings: { ...draft.caseRatings, [c.id]: e.target.value } })}
+                                                                className="w-20 text-center text-xs font-bold" />
+                                                        </div>
+                                                    );
+                                                }
+                                                const rating = String(factor.caseRatings?.[c.id] ?? 100);
+                                                const currentVal = Number(factor.caseRatings?.[c.id] ?? 100);
+                                                const displayOptions = [...new Set([...scoreOptions, ...(Number.isFinite(currentVal) ? [currentVal] : [])])].sort((a, b) => a - b);
+                                                return (
+                                                    <div key={c.id} className="col-span-2 p-2 border-r border-slate-100 flex items-center justify-center" style={{ gridRow: '2' }}>
+                                                        <select value={rating}
+                                                            onChange={e => { pushSnapshot(); updateCaseRating(factor.id, c.id, Number(e.target.value)); }}
+                                                            className="w-20 text-center text-xs font-bold border border-slate-200 rounded p-1.5 outline-none cursor-pointer bg-white text-slate-700">
+                                                            {displayOptions.map(o => <option key={o} value={o}>{o}</option>)}
+                                                        </select>
+                                                    </div>
+                                                );
                                         })}
                                     </div>
                                 </div>);

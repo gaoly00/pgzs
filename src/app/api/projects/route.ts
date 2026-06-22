@@ -14,10 +14,26 @@ import {
 } from '@/lib/repositories/project-repo';
 import { writeAuditLog, AuditAction } from '@/lib/audit-logger';
 
-/** GET — 获取项目列表 */
-export const GET = withAuth(async (_request, session) => {
-    const projects = listProjects(session.tenantId);
-    return NextResponse.json({ projects });
+/** GET — 获取项目列表（支持分页 ?page=1&pageSize=20） */
+export const GET = withAuth(async (request, session) => {
+    const { searchParams } = new URL(request.url);
+    const page = parseInt(searchParams.get('page') || '1', 10);
+    const pageSize = parseInt(searchParams.get('pageSize') || '0', 10);
+
+    // pageSize=0 表示不分页，返回全量（兼容工作台大盘）
+    if (pageSize <= 0) {
+        const all = listProjects(session.tenantId, session.userId);
+        return NextResponse.json({ projects: all.projects, total: all.total });
+    }
+
+    const result = listProjects(session.tenantId, session.userId, page, pageSize);
+    return NextResponse.json({
+        projects: result.projects,
+        total: result.total,
+        page,
+        pageSize,
+        totalPages: Math.ceil(result.total / pageSize),
+    });
 });
 
 /** POST — 创建新项目 */
@@ -33,6 +49,7 @@ export const POST = withAuth(async (request: NextRequest, session) => {
     const project: ServerProject = {
         id: uuidv4(),
         tenantId: session.tenantId,
+        userId: session.userId,
         name: name.trim(),
         projectNumber: projectNumber || '',
         projectType: projectType || 'real-estate',
@@ -55,7 +72,7 @@ export const POST = withAuth(async (request: NextRequest, session) => {
         updatedAt: now,
     };
 
-    createProject(session.tenantId, project);
+    createProject(session.tenantId, session.userId, project);
 
     // 审计日志
     writeAuditLog({

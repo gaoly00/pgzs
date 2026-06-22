@@ -33,6 +33,7 @@ describe('项目阶段管理', () => {
     const project: ServerProject = {
       id: testProjectId,
       tenantId: testTenantId,
+      userId: testUserId,
       name: '阶段测试项目',
       projectNumber: 'PHASE-001',
       projectType: 'real-estate',
@@ -51,7 +52,7 @@ describe('项目阶段管理', () => {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    createProject(testTenantId, project);
+    createProject(testTenantId, testUserId, project);
   });
 
   afterEach(() => {
@@ -61,7 +62,7 @@ describe('项目阶段管理', () => {
 
   describe('阶段持久化', () => {
     it('应能更新项目阶段为合法值', () => {
-      const updated = updateProject(testTenantId, testProjectId, {
+      const updated = updateProject(testTenantId, testProjectId, testUserId, {
         status: { isDirty: false, reportGeneratedAt: null, phase: 'data-entry' },
       });
 
@@ -70,41 +71,41 @@ describe('项目阶段管理', () => {
     });
 
     it('阶段更新应被持久化到数据库', () => {
-      updateProject(testTenantId, testProjectId, {
+      updateProject(testTenantId, testProjectId, testUserId, {
         status: { isDirty: false, reportGeneratedAt: null, phase: 'data-entry' },
       });
 
       // 重新从数据库读取
-      const retrieved = getProject(testTenantId, testProjectId);
+      const retrieved = getProject(testTenantId, testProjectId, testUserId);
       expect(retrieved?.status?.phase).toBe('data-entry');
     });
 
     it('连续阶段推进应正确更新', () => {
       // draft → data-entry
-      updateProject(testTenantId, testProjectId, {
+      updateProject(testTenantId, testProjectId, testUserId, {
         status: { isDirty: false, reportGeneratedAt: null, phase: 'data-entry' },
       });
 
       // data-entry → pending-review
-      updateProject(testTenantId, testProjectId, {
+      updateProject(testTenantId, testProjectId, testUserId, {
         status: { isDirty: false, reportGeneratedAt: null, phase: 'pending-review' },
       });
 
       // pending-review → completed
-      updateProject(testTenantId, testProjectId, {
+      updateProject(testTenantId, testProjectId, testUserId, {
         status: { isDirty: false, reportGeneratedAt: null, phase: 'completed' },
       });
 
-      const final = getProject(testTenantId, testProjectId);
+      const final = getProject(testTenantId, testProjectId, testUserId);
       expect(final?.status?.phase).toBe('completed');
     });
 
     it('阶段更新不应影响其他字段', () => {
-      updateProject(testTenantId, testProjectId, {
+      updateProject(testTenantId, testProjectId, testUserId, {
         status: { isDirty: false, reportGeneratedAt: null, phase: 'data-entry' },
       });
 
-      const project = getProject(testTenantId, testProjectId);
+      const project = getProject(testTenantId, testProjectId, testUserId);
       expect(project?.name).toBe('阶段测试项目');
       expect(project?.gfa).toBe(120);
       expect(project?.projectNumber).toBe('PHASE-001');

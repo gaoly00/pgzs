@@ -496,23 +496,23 @@ export default function IncomeApproachTable({ projectId }: Props) {
     return (
         <div className="h-full overflow-auto bg-background">
             <div className="px-8 py-5 space-y-4">
-                <div className="arco-page-header">
+                <div className="flex items-center justify-between gap-4">
                     <div>
-                        <h1 className="arco-page-title" style={{ fontSize: 14 }}>收益法测算</h1>
+                        <h1 className="text-lg font-semibold text-foreground tracking-tight">收益法测算</h1>
                     </div>
                     <div className="flex items-center gap-2">
-                        {saveMsg && <span className={`text-xs font-medium ${saveMsg === '已保存' ? 'text-emerald-600' : 'text-destructive'}`}>{saveMsg}</span>}
+                        {saveMsg && <span className={`text-xs font-medium ${saveMsg === '已保存' ? 'text-success' : 'text-destructive'}`}>{saveMsg}</span>}
                         {undoCount > 0 && (
-                            <button onClick={handleUndo} className="arco-btn-ghost">
+                            <button onClick={handleUndo} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground active:scale-[0.98] transition-all">
                                 <RotateCcw className="w-3.5 h-3.5" />撤销
                             </button>
                         )}
-                        <button onClick={handleSave} className="arco-btn-primary">
+                        <button onClick={handleSave} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground shadow-sm hover:opacity-90 active:scale-[0.98] transition-all">
                             <Save className="h-4 w-4" />保存测算
                         </button>
                     </div>
                 </div>
-                <div className="arco-card overflow-hidden">
+                <div className="bg-card rounded-xl border border-border/60 overflow-hidden">
                     {/* 表头 */}
                     <div className="grid bg-slate-50 border-b border-slate-200"
                         style={{ gridTemplateColumns: '60px 1.8fr 160px 100px 2.8fr 285px' }}>

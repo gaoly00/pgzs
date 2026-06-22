@@ -87,6 +87,8 @@ export interface BasicInfo {
 export interface SharedProject {
     id: string;
     tenantId: string;
+    /** 🚨 数据隔离红线：所有查询必须同时匹配 userId + tenantId */
+    userId: string;
     name: string;
     projectNumber?: string;
     projectType: ProjectValuationType;

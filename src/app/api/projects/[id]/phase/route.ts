@@ -48,7 +48,7 @@ export const PATCH = withAuth(async (
     }
 
     // 获取项目
-    const project = getProject(session.tenantId, id);
+    const project = getProject(session.tenantId, id, session.userId);
     if (!project) {
         return NextResponse.json({ error: '项目不存在' }, { status: 404 });
     }
@@ -65,7 +65,7 @@ export const PATCH = withAuth(async (
     }
 
     // 执行更新
-    const updated = updateProject(session.tenantId, id, {
+    const updated = updateProject(session.tenantId, id, session.userId, {
         status: {
             ...project.status,
             phase: newPhase,

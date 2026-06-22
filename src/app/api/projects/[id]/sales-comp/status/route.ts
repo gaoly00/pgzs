@@ -25,7 +25,7 @@ export const GET = withAuth(async (
     }
 
     // 租户隔离：验证项目归属
-    const project = getProject(session.tenantId, projectId);
+    const project = getProject(session.tenantId, projectId, session.userId);
     if (!project) {
         return NextResponse.json({ error: '项目不存在' }, { status: 404 });
     }

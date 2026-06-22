@@ -113,8 +113,19 @@ export function initSchema(): void {
     const migrations = [
         `ALTER TABLE projects ADD COLUMN basic_info TEXT NOT NULL DEFAULT '{}'`,
         `ALTER TABLE word_templates ADD COLUMN template_type TEXT NOT NULL DEFAULT 'market_value'`,
+        // 安全加固：添加 user_id 外键（数据隔离红线）
+        `ALTER TABLE projects ADD COLUMN user_id TEXT REFERENCES users(id)`,
     ];
     for (const sql of migrations) {
         try { db.exec(sql); } catch { /* 列已存在 */ }
     }
+
+    // 回填已有数据的 user_id（通过 created_by 反查 users 表）
+    try {
+        db.exec(`
+            UPDATE projects SET user_id = (
+                SELECT u.id FROM users u WHERE u.username = projects.created_by
+            ) WHERE user_id IS NULL
+        `);
+    } catch { /* 回填失败不阻塞启动 */ }
 }

@@ -20,7 +20,7 @@ import {
 } from '@/types';
 
 // ── Options ──────────────────────────────────────────────
-const PURPOSE_PREDEFINED = ['抵押', '转让', '征收', '课税', '司法处置'] as const;
+const PURPOSE_PREDEFINED = ['市场价值', '课税', '租金', '抵押', '司法'] as const;
 const PURPOSE_OPTIONS = [...PURPOSE_PREDEFINED, '其他'] as const;
 // ── Tiny field ───────────────────────────────────────────
 function Field({ label, htmlFor, children, className = '' }: { label: string; htmlFor?: string; children: React.ReactNode; className?: string }) {
@@ -35,11 +35,11 @@ function Field({ label, htmlFor, children, className = '' }: { label: string; ht
 }
 
 function inputCl(base = '') {
-  return `w-full rounded-xl border border-border/60 bg-card px-4 py-3 text-sm font-bold text-slate-700 shadow-sm outline-none transition-all focus:border-slate-900 focus:ring-4 focus:ring-slate-900/5 ${base}`;
+  return `w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none transition-all focus:border-primary/50 focus:ring-2 focus:ring-primary/10 placeholder:text-muted-foreground ${base}`;
 }
 
 function underlineCl(base = '') {
-  return `w-full border-b border-slate-100 bg-transparent py-2 text-sm font-bold text-slate-700 outline-none transition-all focus:border-slate-900 ${base}`;
+  return `w-full border-b border-border bg-transparent py-2 text-sm text-foreground outline-none transition-all focus:border-primary placeholder:text-muted-foreground ${base}`;
 }
 
 // ── Page ──────────────────────────────────────────────────
@@ -266,7 +266,7 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
           {isDirty && (
             <button
               onClick={discardAll}
-              className="rounded-lg px-4 py-1.5 text-xs font-bold text-red-500 hover:bg-red-50 transition-all"
+              className="rounded-lg px-4 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/5 transition-all"
             >
               放弃修改
             </button>
@@ -274,10 +274,10 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
           <button
             onClick={handleSave}
             disabled={!isDirty || isSaving}
-            className={`rounded-lg px-6 py-1.5 text-xs font-bold text-white shadow-lg shadow-slate-200 transition-all active:scale-95 ${
+            className={`rounded-lg px-6 py-1.5 text-xs font-medium text-white shadow-sm transition-all active:scale-95 ${
               isDirty && !isSaving
-                ? 'bg-slate-900 hover:bg-black'
-                : 'bg-slate-300 cursor-not-allowed shadow-none'
+                ? 'bg-primary hover:bg-primary/90'
+                : 'bg-muted text-muted-foreground cursor-not-allowed shadow-none'
             }`}
           >
             {isSaving ? '保存中…' : '保存所有修改'}
@@ -289,8 +289,8 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
       <div className="px-8 py-5 space-y-8">
 
         {/* ====== Section 1: 项目信息 ====== */}
-        <section className="arco-card">
-          <div className="arco-card-body space-y-6">
+        <section className="bg-card rounded-xl border border-border/60 overflow-hidden">
+          <div className="p-5 space-y-6">
             <h2 className="text-base font-semibold text-foreground">项目信息</h2>
             <p className="text-xs text-muted-foreground -mt-4">设定项目的基本属性，系统将根据此信息自动适配计算模型。</p>
 
@@ -361,8 +361,8 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
         </section>
 
         {/* ====== Section 2: 委托人信息 ====== */}
-        <section className="arco-card">
-          <div className="arco-card-body space-y-6">
+        <section className="bg-card rounded-xl border border-border/60 overflow-hidden">
+          <div className="p-5 space-y-6">
             <h2 className="text-base font-semibold text-foreground">委托人信息</h2>
             <p className="text-xs text-muted-foreground -mt-4">填写委托方基本信息，用于报告抬头与联系方式。</p>
           <div className="grid grid-cols-2 gap-8">
@@ -388,8 +388,8 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
         </section>
 
         {/* ====== Section 3: 估价对象信息 ====== */}
-        <section className="arco-card">
-          <div className="arco-card-body space-y-6">
+        <section className="bg-card rounded-xl border border-border/60 overflow-hidden">
+          <div className="p-5 space-y-6">
             <h2 className="text-base font-semibold text-foreground">估价对象信息</h2>
             <p className="text-xs text-muted-foreground -mt-4">记录估价对象的实物状况与区位特征，是估价计算的基础数据。</p>
           {/* 权属证书信息 */}
@@ -559,8 +559,8 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
         </section>
 
         {/* ====== Section 4: 备注事项 ====== */}
-        <section className="arco-card">
-          <div className="arco-card-body space-y-6">
+        <section className="bg-card rounded-xl border border-border/60 overflow-hidden">
+          <div className="p-5 space-y-6">
             <h2 className="text-base font-semibold text-foreground">备注事项</h2>
           <Textarea
             value={form.notes || ''}

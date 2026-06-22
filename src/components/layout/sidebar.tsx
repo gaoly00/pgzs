@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-    LayoutDashboard, Settings, Building2, Menu as MenuIcon, PanelLeft, PanelLeftClose, Shield, ChevronRight,
+    LayoutDashboard, FolderKanban, Shield, Settings,
+    Menu as MenuIcon, PanelLeft, PanelLeftClose, ChevronRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -18,7 +19,8 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-    { href: '/projects', label: '项目管理', icon: Building2 },
+    { href: '/projects', label: '工作台', icon: LayoutDashboard },
+    { href: '/projects/list', label: '项目管理', icon: FolderKanban },
     { href: '/admin', label: '系统管理', icon: Shield, visibleRoles: ['admin', 'manager', 'reviewer'] },
     { href: '/settings', label: '设置', icon: Settings },
 ];
@@ -39,7 +41,7 @@ function SidebarContent({ collapsed, onNavClick }: { collapsed: boolean; onNavCl
     };
 
     return (
-        <div className="flex h-full flex-col bg-sidebar">
+        <div className="flex h-full flex-col dark bg-sidebar">
             {/* Logo */}
             <div className={cn(
                 'flex h-14 items-center border-b border-sidebar-border shrink-0',
@@ -110,7 +112,7 @@ export function DesktopSidebar({ collapsed, onToggle }: { collapsed: boolean; on
     return (
         <aside
             className={cn(
-                'hidden md:flex fixed left-0 top-0 z-40 h-screen flex-col transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]',
+                'hidden md:flex fixed left-0 top-0 z-40 h-screen flex-col dark transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]',
                 collapsed ? 'w-14' : 'w-56',
             )}
         >

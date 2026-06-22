@@ -1,17 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Card, CardContent } from '@/components/ui/card';
 import { toast } from 'sonner';
-import { ArrowLeft, Loader2, ShieldCheck, Lock, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, Loader2, ShieldCheck, Lock, Eye, EyeOff, Check } from 'lucide-react';
 import { apiPost } from '@/lib/api-client';
+import { PageShell } from '@/components/layout/page-shell';
 
 export default function ChangePasswordPage() {
-    const router = useRouter();
     const [oldPassword, setOldPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -55,40 +55,34 @@ export default function ChangePasswordPage() {
     }
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950">
-            {/* 顶部导航 */}
-            <div className="border-b bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm">
-                <div className="max-w-2xl mx-auto px-4 py-3 flex items-center gap-3">
-                    <Link href="/projects">
-                        <Button variant="ghost" size="icon" className="h-8 w-8">
-                            <ArrowLeft className="h-4 w-4" />
-                        </Button>
-                    </Link>
-                    <div>
-                        <h1 className="text-base font-bold">安全设置</h1>
-                        <p className="text-xs text-muted-foreground">修改登录密码</p>
-                    </div>
-                </div>
-            </div>
-
-            <div className="max-w-lg mx-auto p-6 mt-8">
-                <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-border dark:border-border overflow-hidden">
-                    {/* 头部装饰 */}
-                    <div className="h-1.5 bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500" />
-
-                    <div className="p-8">
+        <PageShell
+            title="安全设置"
+            subtitle="修改登录密码"
+            icon={ShieldCheck}
+            actions={
+                <Link href="/settings">
+                    <Button variant="ghost" size="sm">
+                        <ArrowLeft className="h-4 w-4 mr-1.5" />
+                        返回设置
+                    </Button>
+                </Link>
+            }
+        >
+            <div className="max-w-lg">
+                <Card>
+                    <CardContent className="pt-6">
                         <div className="flex items-center gap-3 mb-6">
-                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent dark:bg-accent">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent">
                                 <ShieldCheck className="h-5 w-5 text-primary" />
                             </div>
                             <div>
-                                <h2 className="text-lg font-semibold">修改密码</h2>
+                                <h2 className="text-base font-semibold">修改密码</h2>
                                 <p className="text-xs text-muted-foreground">修改后需使用新密码登录</p>
                             </div>
                         </div>
 
                         <form onSubmit={handleSubmit} className="space-y-5">
-                            {/* 当前密码 */}
+                            {/* Current password */}
                             <div className="space-y-2">
                                 <Label htmlFor="oldPassword">当前密码</Label>
                                 <div className="relative">
@@ -106,12 +100,12 @@ export default function ChangePasswordPage() {
                                         {showOld ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                                     </button>
                                 </div>
-                                {errors.old && <p className="text-xs text-red-500">{errors.old}</p>}
+                                {errors.old && <p className="text-xs text-destructive">{errors.old}</p>}
                             </div>
 
-                            <hr className="border-dashed" />
+                            <hr className="border-dashed border-border" />
 
-                            {/* 新密码 */}
+                            {/* New password */}
                             <div className="space-y-2">
                                 <Label htmlFor="newPassword">新密码</Label>
                                 <div className="relative">
@@ -129,13 +123,15 @@ export default function ChangePasswordPage() {
                                         {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                                     </button>
                                 </div>
-                                {errors.new && <p className="text-xs text-red-500">{errors.new}</p>}
+                                {errors.new && <p className="text-xs text-destructive">{errors.new}</p>}
                                 {newPassword && newPassword.length >= 6 && !errors.new && (
-                                    <p className="text-xs text-emerald-600">✓ 密码长度符合要求</p>
+                                    <p className="text-xs text-success flex items-center gap-1">
+                                        <Check className="h-3 w-3" /> 密码长度符合要求
+                                    </p>
                                 )}
                             </div>
 
-                            {/* 确认新密码 */}
+                            {/* Confirm password */}
                             <div className="space-y-2">
                                 <Label htmlFor="confirmPassword">确认新密码</Label>
                                 <div className="relative">
@@ -150,24 +146,22 @@ export default function ChangePasswordPage() {
                                         autoComplete="new-password"
                                     />
                                 </div>
-                                {errors.confirm && <p className="text-xs text-red-500">{errors.confirm}</p>}
+                                {errors.confirm && <p className="text-xs text-destructive">{errors.confirm}</p>}
                                 {confirmPassword && confirmPassword === newPassword && newPassword.length >= 6 && (
-                                    <p className="text-xs text-emerald-600">✓ 两次密码一致</p>
+                                    <p className="text-xs text-success flex items-center gap-1">
+                                        <Check className="h-3 w-3" /> 两次密码一致
+                                    </p>
                                 )}
                             </div>
 
-                            <Button
-                                type="submit"
-                                className="w-full h-11 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-md"
-                                disabled={loading}
-                            >
+                            <Button type="submit" className="w-full h-10" disabled={loading}>
                                 {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <ShieldCheck className="h-4 w-4 mr-2" />}
                                 确认修改
                             </Button>
                         </form>
-                    </div>
-                </div>
+                    </CardContent>
+                </Card>
             </div>
-        </div>
+        </PageShell>
     );
 }

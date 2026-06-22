@@ -449,14 +449,14 @@ export function CostApproachTable({ projectId }: Props) {
     return (
         <div className="h-full overflow-auto bg-background">
             <div className="px-8 py-5 space-y-4">
-                <div className="arco-page-header">
+                <div className="flex items-center justify-between gap-4">
                     <div>
-                        <h1 className="arco-page-title" style={{ fontSize: 14 }}>成本法测算</h1>
+                        <h1 className="text-lg font-semibold text-foreground tracking-tight">成本法测算</h1>
                     </div>
                     <div className="flex items-center gap-3">
-                        {saveMsg && <span className={`text-xs font-medium ${saveMsg === '已保存' ? 'text-emerald-600' : 'text-destructive'}`}>{saveMsg}</span>}
+                        {saveMsg && <span className={`text-xs font-medium ${saveMsg === '已保存' ? 'text-success' : 'text-destructive'}`}>{saveMsg}</span>}
                         {undoCount > 0 && (
-                            <button onClick={handleUndo} className="arco-btn-ghost">
+                            <button onClick={handleUndo} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground active:scale-[0.98] transition-all">
                                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                                     <polyline points="1 4 1 10 7 10" />
                                     <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
@@ -464,12 +464,12 @@ export function CostApproachTable({ projectId }: Props) {
                                 撤销
                             </button>
                         )}
-                        <button onClick={handleSave} className="arco-btn-primary">
+                        <button onClick={handleSave} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground shadow-sm hover:opacity-90 active:scale-[0.98] transition-all">
                             <Save className="h-4 w-4" />保存测算
                         </button>
                     </div>
                 </div>
-                <div className="arco-card overflow-hidden">
+                <div className="bg-card rounded-xl border border-border/60 overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[1320px] table-fixed border-collapse text-center text-sm">
                             <colgroup>

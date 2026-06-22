@@ -4,10 +4,11 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { ShieldCheck, UserCog, ArrowRight, User, LogOut, FileText, Upload, Trash2, Loader2 } from 'lucide-react';
+import { ShieldCheck, UserCog, ArrowRight, User, LogOut, FileText, Upload, Trash2, Loader2, Settings as SettingsIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { apiGet, apiPost } from '@/lib/api-client';
+import { PageShell, StatusBadge } from '@/components/layout/page-shell';
 
 const TEMPLATE_TYPES = [
     { key: 'market_value', label: '市场价值' },
@@ -77,23 +78,21 @@ export default function SettingsPage() {
     const filteredTemplates = templates.filter((t: any) => t.templateType === templateType);
 
     return (
-        <div className="h-full overflow-auto bg-background">
-            <div className="px-8 py-5 space-y-4">
-            <div>
-                <h1 className="page-heading" style={{ fontSize: 14 }}>设置</h1>
-                <p className="page-subheading">个人设置与账号管理</p>
-            </div>
-
-            <div className="grid gap-6 md:grid-cols-2">
-                {/* 账户信息 */}
-                <Card className="md:col-span-2 shadow-sm border-border dark:border-border">
+        <PageShell
+            title="设置"
+            subtitle="个人设置与账号管理"
+            icon={SettingsIcon}
+        >
+            <div className="grid gap-4 md:grid-cols-2">
+                {/* Account info */}
+                <Card className="md:col-span-2">
                     <CardHeader>
                         <div className="flex items-center gap-3">
-                            <div className="flex bg-slate-100 dark:bg-slate-800 p-2.5 rounded-full">
-                                <User className="h-5 w-5 text-slate-600 dark:text-slate-400" />
+                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
+                                <User className="h-5 w-5 text-muted-foreground" />
                             </div>
                             <div>
-                                <CardTitle className="text-lg">账号状态</CardTitle>
+                                <CardTitle>账号状态</CardTitle>
                                 <CardDescription>查看当前登录账号，或退出系统</CardDescription>
                             </div>
                         </div>
@@ -101,31 +100,31 @@ export default function SettingsPage() {
                     <CardContent className="flex items-center justify-between">
                         <div>
                             <p className="text-sm font-medium">
-                                当前登录用户: <span className="font-bold text-foreground text-base ml-1">{user?.username || '加载中...'}</span>
+                                当前登录用户: <span className="font-semibold text-foreground text-base ml-1">{user?.username || '加载中...'}</span>
                             </p>
                             {user?.role && (
-                                <p className="text-xs text-muted-foreground mt-0.5">
-                                    角色: <code className="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-[10px] font-mono">{user.role}</code>
+                                <p className="text-xs text-muted-foreground mt-1">
+                                    角色: <StatusBadge tone="info" className="ml-1">{user.role}</StatusBadge>
                                 </p>
                             )}
                         </div>
-                        <Button variant="outline" onClick={handleLogout} className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30">
+                        <Button variant="outline" onClick={handleLogout} className="text-destructive hover:text-destructive hover:bg-destructive/5">
                             <LogOut className="h-4 w-4 mr-2" />退出登录
                         </Button>
                     </CardContent>
                 </Card>
 
-                {/* 密码安全 */}
+                {/* Security */}
                 <Link href="/settings/security">
-                    <Card className="hover:border-primary hover:shadow-md transition-all cursor-pointer h-full group border-border dark:border-border">
+                    <Card className="hover:border-primary hover:shadow-md transition-all cursor-pointer h-full group">
                         <CardHeader>
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-3">
-                                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent dark:bg-accent">
-                                        <ShieldCheck className="h-6 w-6 text-primary" />
+                                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent">
+                                        <ShieldCheck className="h-5 w-5 text-primary" />
                                     </div>
                                     <div>
-                                        <CardTitle className="text-lg group-hover:text-primary transition-colors">安全设置</CardTitle>
+                                        <CardTitle className="group-hover:text-primary transition-colors">安全设置</CardTitle>
                                         <CardDescription>修改登录密码</CardDescription>
                                     </div>
                                 </div>
@@ -138,21 +137,21 @@ export default function SettingsPage() {
                     </Card>
                 </Link>
 
-                {/* 管理员工具 */}
+                {/* Admin tools */}
                 <Link href="/admin/users">
-                    <Card className="hover:border-red-500 hover:shadow-md transition-all cursor-pointer h-full group border-border dark:border-border">
+                    <Card className="hover:border-destructive/40 hover:shadow-md transition-all cursor-pointer h-full group">
                         <CardHeader>
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-3">
-                                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 dark:bg-red-950">
-                                        <UserCog className="h-6 w-6 text-red-600" />
+                                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-error-soft">
+                                        <UserCog className="h-5 w-5 text-error" />
                                     </div>
                                     <div>
-                                        <CardTitle className="text-lg group-hover:text-red-600 transition-colors">管理员工具</CardTitle>
+                                        <CardTitle className="group-hover:text-destructive transition-colors">管理员工具</CardTitle>
                                         <CardDescription>重置用户密码</CardDescription>
                                     </div>
                                 </div>
-                                <ArrowRight className="h-5 w-5 text-muted-foreground group-hover:text-red-600 group-hover:translate-x-1 transition-all" />
+                                <ArrowRight className="h-5 w-5 text-muted-foreground group-hover:text-destructive group-hover:translate-x-1 transition-all" />
                             </div>
                         </CardHeader>
                         <CardContent>
@@ -162,44 +161,44 @@ export default function SettingsPage() {
                 </Link>
             </div>
 
-            {/* 报告模板管理 */}
-            <Card className="shadow-sm border-border dark:border-border">
+            {/* Report templates */}
+            <Card>
                 <CardHeader>
                     <div className="flex items-center gap-3">
-                        <div className="flex bg-purple-100 dark:bg-purple-950 p-2.5 rounded-full">
-                            <FileText className="h-5 w-5 text-purple-600" />
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-info-soft">
+                            <FileText className="h-5 w-5 text-info" />
                         </div>
                         <div>
-                            <CardTitle className="text-lg">报告模板管理</CardTitle>
+                            <CardTitle>报告模板管理</CardTitle>
                             <CardDescription>上传公司统一的 Word 报告模板，按业务类型分类。所有项目自动使用对应类型的模板。</CardDescription>
                         </div>
                     </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                    {/* 类型 Tab */}
-                    <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+                    {/* Type tabs */}
+                    <div className="flex gap-1 bg-muted p-1 rounded-lg w-fit">
                         {TEMPLATE_TYPES.map(t => (
                             <button
                                 key={t.key}
                                 onClick={() => setTemplateType(t.key)}
-                                className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors ${
+                                className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors ${
                                     templateType === t.key
-                                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                                        : 'text-slate-500 hover:text-slate-700'
+                                        ? 'bg-card text-foreground shadow-sm'
+                                        : 'text-muted-foreground hover:text-foreground'
                                 }`}
                             >{t.label}</button>
                         ))}
                     </div>
 
-                    {/* 模板列表 */}
+                    {/* Template list */}
                     <div className="space-y-2">
                         {filteredTemplates.length === 0 ? (
                             <p className="text-sm text-muted-foreground py-4 text-center">暂无「{TEMPLATE_TYPES.find(t => t.key === templateType)?.label}」类型的模板</p>
                         ) : (
                             filteredTemplates.map((tpl: any) => (
-                                <div key={tpl.id} className="flex items-center justify-between p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                                <div key={tpl.id} className="flex items-center justify-between p-3 rounded-lg border border-border bg-card">
                                     <div className="flex items-center gap-3">
-                                        <FileText className="h-4 w-4 text-blue-500" />
+                                        <FileText className="h-4 w-4 text-info" />
                                         <div>
                                             <p className="text-sm font-medium">{tpl.name}</p>
                                             <p className="text-xs text-muted-foreground">
@@ -207,7 +206,7 @@ export default function SettingsPage() {
                                             </p>
                                         </div>
                                     </div>
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-400 hover:text-red-600"
+                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive"
                                         onClick={() => handleDelete(tpl.id, tpl.name)}>
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
@@ -216,17 +215,16 @@ export default function SettingsPage() {
                         )}
                     </div>
 
-                    {/* 上传 */}
-                    <div className="flex items-center gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                        <input ref={fileRef} type="file" accept=".docx" className="text-sm text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-accent file:text-primary hover:file:bg-accent" />
-                        <Button size="sm" onClick={handleUpload} disabled={uploading} className="gap-1.5">
-                            {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                    {/* Upload */}
+                    <div className="flex items-center gap-3 pt-2 border-t border-border">
+                        <input ref={fileRef} type="file" accept=".docx" className="text-sm text-muted-foreground file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-accent file:text-primary hover:file:bg-accent/80" />
+                        <Button size="sm" onClick={handleUpload} disabled={uploading}>
+                            {uploading ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Upload className="h-4 w-4 mr-1.5" />}
                             上传
                         </Button>
                     </div>
                 </CardContent>
             </Card>
-            </div>
-        </div>
+        </PageShell>
     );
 }

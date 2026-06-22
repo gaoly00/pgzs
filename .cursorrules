@@ -1,0 +1,16 @@
+1. 项目定位：基于 Next.js 14/15 App Router 架构的房地产估价工具（评估助手）。
+2. 组件规范：严格禁止手写原生 HTML 交互组件（如 <button>, <input>, <table>）。所有 UI 必须且只能调用 `shadcn/ui` 组件。若缺少组件，必须先给出 `npx shadcn@latest add [组件名]` 命令进行安装。
+   ⚠️ 测算表格例外：成本法、比较法、收益法、基准地价等估价测算页面，允许使用原生 <table> + Tailwind CSS 实现复杂表头（rowspan/colspan）和 Excel 级交互。这些页面不需要用 shadcn Table 重构。
+3. 样式规范：仅允许使用 Tailwind CSS，严禁混用内联样式 (style={{}})。
+4. 目录与路由架构：
+   - 全局样式（如 `import '@/app/ui/global.css';` 或类似路径）必须且只能加在 `layout.tsx` 中，绝对不允许出现在 `page.tsx` 里。
+   - 页面路由代码放在 `app/[路由]/page.tsx` 中，默认作为服务端组件 (Server Component)。
+   - 凡是涉及到前端交互（如 onClick, useState, useEffect）的独立 UI 模块，必须抽离到 `components/` 目录下，并在文件第一行严格声明 `"use client";`。
+   - 模块引入统一使用路径别名 `@/`（例如 `import { Button } from "@/components/ui/button"`）。
+5. 🚨 数据隔离红线（最高优先级，违反即为安全漏洞）：
+   - 所有数据库 SELECT/UPDATE/DELETE 操作必须将 `userId` 和 `tenantId` 同时作为 WHERE 条件，缺一不可。
+   - 禁止仅凭 `projectId` 或 `id` 查询数据——必须同时匹配 `userId = session.user.id`。
+   - 创建数据时必须写入 `userId`（取自 `session.user.id`）和 `tenantId`（取自 `session.tenantId`）。
+   - 所有 API Route 必须通过 `withAuth()` 或 `verifySession()` 获取 session，然后显式传入 repo 函数。
+   - 示例正确写法：`db.prepare('SELECT * FROM projects WHERE id = ? AND tenant_id = ? AND user_id = ?').get(projectId, tenantId, userId)`
+   - 示例错误写法：`db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId)` ❌ 越权漏洞！

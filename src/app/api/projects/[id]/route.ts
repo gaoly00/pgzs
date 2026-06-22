@@ -21,7 +21,7 @@ export const GET = withAuth(async (
     { params }: { params: Promise<{ id: string }> }
 ) => {
     const { id: projectId } = await params;
-    const project = getProject(session.tenantId, projectId);
+    const project = getProject(session.tenantId, projectId, session.userId);
 
     if (!project) {
         return NextResponse.json({ error: '项目不存在' }, { status: 404 });
@@ -55,7 +55,7 @@ export const PATCH = withAuth(async (
         }
     }
 
-    const updated = updateProject(session.tenantId, projectId, patch);
+    const updated = updateProject(session.tenantId, projectId, session.userId, patch);
     if (!updated) {
         return NextResponse.json({ error: '项目不存在' }, { status: 404 });
     }
@@ -80,7 +80,7 @@ export const DELETE = withAuth(async (
     { params }: { params: Promise<{ id: string }> }
 ) => {
     const { id: projectId } = await params;
-    const success = deleteProject(session.tenantId, projectId);
+    const success = deleteProject(session.tenantId, projectId, session.userId);
 
     if (!success) {
         return NextResponse.json({ error: '项目不存在' }, { status: 404 });

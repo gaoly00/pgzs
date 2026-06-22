@@ -18,7 +18,7 @@ export const GET = withAuth(async (
     const { id: projectId, method } = await params;
 
     // 校验项目归属
-    const project = getProject(session.tenantId, projectId);
+    const project = getProject(session.tenantId, projectId, session.userId);
     if (!project) {
         return NextResponse.json({ error: '项目不存在' }, { status: 404 });
     }
@@ -36,7 +36,7 @@ export const PUT = withAuth(async (
     const { id: projectId, method } = await params;
 
     // 校验项目归属
-    const project = getProject(session.tenantId, projectId);
+    const project = getProject(session.tenantId, projectId, session.userId);
     if (!project) {
         return NextResponse.json({ error: '项目不存在' }, { status: 404 });
     }
