@@ -84,7 +84,7 @@ export default function ProjectLayout({
     load()
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const project = stored || useSmartValStore((s) => s.projects.find((p) => p.id === id))
+  const project = stored
 
   // 加载态
   if (loading) {

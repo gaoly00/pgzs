@@ -25,11 +25,21 @@ const VALID_TRANSITIONS: Record<string, string[]> = {
 };
 
 describe('项目阶段管理', () => {
-  const testTenantId = 'test-tenant-123';
-  const testUserId = 'test-user-456';
+  const testTenantId = 'phase-test-tenant-123';
+  const testUserId = 'phase-test-user-456';
   const testProjectId = 'phase-test-project-001';
 
   beforeEach(() => {
+    const db = getDb();
+    const now = new Date().toISOString();
+    db.prepare(
+      'INSERT OR IGNORE INTO tenants (id, name, created_at) VALUES (?, ?, ?)',
+    ).run(testTenantId, 'Phase Test Tenant', now);
+    db.prepare(
+      `INSERT OR IGNORE INTO users (id, username, password_hash, role, tenant_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(testUserId, 'phase-test-user', 'test-password-hash', 'valuer', testTenantId, now);
+
     const project: ServerProject = {
       id: testProjectId,
       tenantId: testTenantId,
@@ -58,6 +68,8 @@ describe('项目阶段管理', () => {
   afterEach(() => {
     const db = getDb();
     db.prepare('DELETE FROM projects WHERE id = ?').run(testProjectId);
+    db.prepare('DELETE FROM users WHERE id = ?').run(testUserId);
+    db.prepare('DELETE FROM tenants WHERE id = ?').run(testTenantId);
   });
 
   describe('阶段持久化', () => {

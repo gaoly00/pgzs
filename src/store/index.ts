@@ -95,7 +95,18 @@ function updateProjectInList(
 
 export const useSmartValStore = create<SmartValState>()(
     persist(
-        (set, get) => ({
+        (set, get) => {
+            const syncProjectPatch = (projectId: string, patch: Partial<Project>) => {
+                void apiPatch(`/api/projects/${projectId}`, patch).then((result) => {
+                    if (!result.ok) {
+                        console.warn('[store] 鍚屾椤圭洰琛ュ丁澶辫触:', result.error);
+                    }
+                }).catch((err) => {
+                    console.warn('[store] 鍚屾椤圭洰琛ュ丁澶辫触:', err);
+                });
+            };
+
+            return ({
             currentUserId: null,
             projects: [],
 
@@ -182,6 +193,7 @@ export const useSmartValStore = create<SmartValState>()(
                         setDirty({ ...p, ...patch }),
                     ),
                 }));
+                syncProjectPatch(id, patch);
             },
 
             // ---- Valuation Methods ----
@@ -191,6 +203,7 @@ export const useSmartValStore = create<SmartValState>()(
                         setDirty({ ...p, valuationMethods: methods }),
                     ),
                 }));
+                syncProjectPatch(projectId, { valuationMethods: methods });
             },
 
             // ============================================================
@@ -198,22 +211,26 @@ export const useSmartValStore = create<SmartValState>()(
             // ============================================================
 
             bindAnchor: (projectId, fieldKey, anchor) => {
+                const project = get().projects.find(p => p.id === projectId);
+                const nextAnchors = { ...(project?.salesAnchors || {}), [fieldKey]: anchor };
                 set((state) => ({
                     projects: updateProjectInList(state.projects, projectId, (p) => {
-                        const nextAnchors = { ...p.salesAnchors, [fieldKey]: anchor };
                         return setDirty({ ...p, salesAnchors: nextAnchors });
                     }),
                 }));
+                syncProjectPatch(projectId, { salesAnchors: nextAnchors });
             },
 
             unbindAnchor: (projectId, fieldKey) => {
+                const project = get().projects.find(p => p.id === projectId);
+                const nextAnchors = { ...(project?.salesAnchors || {}) };
+                delete nextAnchors[fieldKey];
                 set((state) => ({
                     projects: updateProjectInList(state.projects, projectId, (p) => {
-                        const nextAnchors = { ...p.salesAnchors };
-                        delete nextAnchors[fieldKey];
                         return setDirty({ ...p, salesAnchors: nextAnchors });
                     }),
                 }));
+                syncProjectPatch(projectId, { salesAnchors: nextAnchors });
             },
 
 
@@ -227,29 +244,34 @@ export const useSmartValStore = create<SmartValState>()(
             },
 
             addCustomField: (projectId, field) => {
+                const project = get().projects.find(p => p.id === projectId);
+                const customFields = [...(project?.customFields || []), field];
                 set((state) => ({
                     projects: updateProjectInList(state.projects, projectId, (p) =>
                         setDirty({
                             ...p,
-                            customFields: [...(p.customFields || []), field],
+                            customFields,
                         }),
                     ),
                 }));
+                syncProjectPatch(projectId, { customFields });
             },
 
             removeCustomField: (projectId, fieldKey) => {
+                const project = get().projects.find(p => p.id === projectId);
+                const nextAnchors = { ...(project?.salesAnchors || {}) };
+                delete nextAnchors[fieldKey];
+                const customFields = (project?.customFields || []).filter(f => f.key !== fieldKey);
                 set((state) => ({
                     projects: updateProjectInList(state.projects, projectId, (p) => {
-                        const nextAnchors = { ...p.salesAnchors };
-                        delete nextAnchors[fieldKey];
-
                         return setDirty({
                             ...p,
-                            customFields: (p.customFields || []).filter(f => f.key !== fieldKey),
+                            customFields,
                             salesAnchors: nextAnchors,
                         });
                     }),
                 }));
+                syncProjectPatch(projectId, { customFields, salesAnchors: nextAnchors });
             },
 
             extractMetricsFromData: (projectId, data) => {
@@ -295,31 +317,47 @@ export const useSmartValStore = create<SmartValState>()(
                         })
                     ),
                 }));
+                syncProjectPatch(projectId, {
+                    extractedMetrics: extracted,
+                    salesResult: legacyResult,
+                });
             },
 
             // ---- Conclusion ----
             updateConclusion: (projectId, patch: any) => {
+                const project = get().projects.find(p => p.id === projectId);
+                const conclusion = { ...(project?.conclusion ?? { selectedMethod: 'salesComp' as const, manualUnitPrice: null, manualReason: '' }), ...patch };
+                const salesResult = patch.salesResult && project
+                    ? { ...project.salesResult, ...patch.salesResult }
+                    : undefined;
                 set((state) => ({
                     projects: updateProjectInList(state.projects, projectId, (p) =>
                         setDirty({
                             ...p,
-                            conclusion: { ...(p.conclusion ?? { selectedMethod: 'salesComp' as const, manualUnitPrice: null, manualReason: '' }), ...patch },
-                            ...(patch.salesResult ? { salesResult: { ...p.salesResult, ...patch.salesResult } } : {}),
+                            conclusion,
+                            ...(salesResult ? { salesResult } : {}),
                         }),
                     ),
                 }));
+                syncProjectPatch(projectId, {
+                    conclusion,
+                    ...(salesResult ? { salesResult } : {}),
+                } as Partial<Project>);
             },
 
             // ---- BasicInfo ----
             updateBasicInfo: (projectId, patch) => {
+                const project = get().projects.find(p => p.id === projectId);
+                const basicInfo = { ...(project?.basicInfo || {}), ...patch };
                 set((state) => ({
                     projects: updateProjectInList(state.projects, projectId, (p) =>
                         setDirty({
                             ...p,
-                            basicInfo: { ...(p.basicInfo || {}), ...patch },
+                            basicInfo,
                         }),
                     ),
                 }));
+                syncProjectPatch(projectId, { basicInfo });
             },
 
             // ---- Save Report Content ----
@@ -329,20 +367,23 @@ export const useSmartValStore = create<SmartValState>()(
                         setDirty({ ...p, reportContent: htmlContent }),
                     ),
                 }));
+                syncProjectPatch(projectId, { reportContent: htmlContent });
             },
 
             // ---- Generate Report ----
             generateReport: (projectId) => {
+                const status = {
+                    isDirty: false,
+                    reportGeneratedAt: new Date().toISOString(),
+                };
                 set((state) => ({
                     projects: updateProjectInList(state.projects, projectId, (p) => ({
                         ...p,
-                        status: {
-                            isDirty: false,
-                            reportGeneratedAt: new Date().toISOString(),
-                        },
+                        status,
                         updatedAt: new Date().toISOString(),
                     })),
                 }));
+                syncProjectPatch(projectId, { status });
             },
 
             updateProjectTemplate: (projectId, templateId) => {
@@ -351,8 +392,9 @@ export const useSmartValStore = create<SmartValState>()(
                         setDirty({ ...p, templateId }),
                     ),
                 }));
+                syncProjectPatch(projectId, { templateId });
             },
-        }),
+        })},
         {
             name: 'smartval.store.v3',
             storage: createJSONStorage(() => localStorage),

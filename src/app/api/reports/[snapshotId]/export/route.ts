@@ -12,6 +12,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSnapshot, type ReportSnapshot } from '@/lib/snapshot-store';
 import { STANDARD_FIELDS } from '@/lib/valuation-schema';
 import { withAuth } from '@/lib/auth/with-auth';
+import { getProject } from '@/lib/repositories/project-repo';
 import {
     Document,
     Packer,
@@ -393,7 +394,7 @@ function wrapHtmlForWord(html: string): string {
 // ============================================================
 export const POST = withAuth(async (
     request: NextRequest,
-    _session,
+    session,
     { params }: { params: Promise<{ snapshotId: string }> },
 ) => {
     const { snapshotId } = await params;
@@ -422,6 +423,14 @@ export const POST = withAuth(async (
     if (!snapshot) {
         return NextResponse.json(
             { error: '快照不存在或已过期' },
+            { status: 404 },
+        );
+    }
+
+    const project = getProject(session.tenantId, snapshot.projectId, session.userId);
+    if (!project) {
+        return NextResponse.json(
+            { error: 'Snapshot not found' },
             { status: 404 },
         );
     }

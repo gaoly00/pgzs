@@ -6,6 +6,7 @@ import PizZipImport from 'pizzip';
 import DocxtemplaterImport from 'docxtemplater';
 import { buildMarketReportData } from '@/lib/market-approach-report';
 import type { TableRow } from '@/lib/market-approach-report';
+import { getProject } from '@/lib/repositories/project-repo';
 
 // ESM/CJS 兼容
 const PizZip = (PizZipImport as any).default || PizZipImport;
@@ -109,7 +110,10 @@ export async function POST(
     }
 
     const { id: projectId } = await params;
-    void projectId;
+    const project = getProject(session.tenantId, projectId, session.userId);
+    if (!project) {
+        return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+    }
 
     const body = await request.json();
     const { consoleState, templateId, valuationDate, buildingArea } = body;

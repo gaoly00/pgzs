@@ -1154,7 +1154,7 @@ export function MarketApproachConsole({ projectId }: Props) {
                                                 }
                                                 const rating = String(factor.caseRatings?.[c.id] ?? 100);
                                                 const currentVal = Number(factor.caseRatings?.[c.id] ?? 100);
-                                                const displayOptions = [...new Set([...scoreOptions, ...(Number.isFinite(currentVal) ? [currentVal] : [])])].sort((a, b) => a - b);
+                                                const displayOptions = [...new Set([...scoreOptions, ...(Number.isFinite(currentVal) ? [String(currentVal)] : [])])].sort((a, b) => Number(a) - Number(b));
                                                 return (
                                                     <div key={c.id} className="col-span-2 p-2 border-r border-slate-100 flex items-center justify-center" style={{ gridRow: '2' }}>
                                                         <select value={rating}
@@ -1292,7 +1292,7 @@ export function MarketApproachConsole({ projectId }: Props) {
                                                 }
                                                 const rating = String(factor.caseRatings?.[c.id] ?? 100);
                                                 const currentVal = Number(factor.caseRatings?.[c.id] ?? 100);
-                                                const displayOptions = [...new Set([...scoreOptions, ...(Number.isFinite(currentVal) ? [currentVal] : [])])].sort((a, b) => a - b);
+                                                const displayOptions = [...new Set([...scoreOptions, ...(Number.isFinite(currentVal) ? [String(currentVal)] : [])])].sort((a, b) => Number(a) - Number(b));
                                                 return (
                                                     <div key={c.id} className="col-span-2 p-2 border-r border-slate-100 flex items-center justify-center" style={{ gridRow: '2' }}>
                                                         <select value={rating}

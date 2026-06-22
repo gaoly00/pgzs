@@ -15,6 +15,16 @@ describe('Project Repository', () => {
   let testProjectId: string;
 
   beforeEach(() => {
+    const db = getDb();
+    const now = new Date().toISOString();
+    db.prepare(
+      'INSERT OR IGNORE INTO tenants (id, name, created_at) VALUES (?, ?, ?)',
+    ).run(testTenantId, 'Project Repo Test Tenant', now);
+    db.prepare(
+      `INSERT OR IGNORE INTO users (id, username, password_hash, role, tenant_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(testUserId, 'project-repo-test-user', 'test-password-hash', 'valuer', testTenantId, now);
+
     // Create a test project
     const project: ServerProject = {
       id: 'test-project-001',
@@ -46,6 +56,8 @@ describe('Project Repository', () => {
     // Clean up test data
     const db = getDb();
     db.prepare('DELETE FROM projects WHERE tenant_id = ?').run(testTenantId);
+    db.prepare('DELETE FROM users WHERE id = ?').run(testUserId);
+    db.prepare('DELETE FROM tenants WHERE id = ?').run(testTenantId);
   });
 
   describe('createProject', () => {
@@ -167,7 +179,7 @@ describe('Project Repository', () => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
-      createProject('other-tenant', testUserId, otherProject);
+      createProject('other-tenant', 'other-user', otherProject);
 
       const { projects } = listProjects(testTenantId, testUserId);
       expect(projects.every(p => p.tenantId === testTenantId)).toBe(true);
@@ -214,6 +226,31 @@ describe('Project Repository', () => {
 
       const deleted = getProject(testTenantId, testProjectId, testUserId);
       expect(deleted).toBeNull();
+    });
+
+    it('should delete related sheets and snapshots with the project', () => {
+      const db = getDb();
+      db.prepare(
+        `INSERT INTO sheets (tenant_id, project_id, method, data, updated_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      ).run(testTenantId, testProjectId, 'sales-comp', '[]', new Date().toISOString());
+      db.prepare(
+        `INSERT INTO snapshots (snapshot_id, project_id, project_name, created_at, extracted_metrics)
+         VALUES (?, ?, ?, ?, ?)`,
+      ).run('snapshot-delete-test-001', testProjectId, 'Test Project', new Date().toISOString(), '{}');
+
+      const success = deleteProject(testTenantId, testProjectId, testUserId);
+      expect(success).toBe(true);
+
+      const sheetCount = db.prepare(
+        'SELECT COUNT(*) as count FROM sheets WHERE tenant_id = ? AND project_id = ?',
+      ).get(testTenantId, testProjectId) as { count: number };
+      const snapshotCount = db.prepare(
+        'SELECT COUNT(*) as count FROM snapshots WHERE project_id = ?',
+      ).get(testProjectId) as { count: number };
+
+      expect(sheetCount.count).toBe(0);
+      expect(snapshotCount.count).toBe(0);
     });
 
     it('should return false for non-existent project', () => {

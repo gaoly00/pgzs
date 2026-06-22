@@ -143,8 +143,20 @@ export function updateProject(
 /** 删除项目（双重校验：projectId + tenantId + userId） */
 export function deleteProject(tenantId: string, projectId: string, userId: string): boolean {
     const db = getDb();
-    const result = db.prepare(
-        'DELETE FROM projects WHERE id = ? AND tenant_id = ? AND user_id = ?'
-    ).run(projectId, tenantId, userId);
-    return result.changes > 0;
+    const deleteWithRelatedData = db.transaction(() => {
+        const result = db.prepare(
+            'DELETE FROM projects WHERE id = ? AND tenant_id = ? AND user_id = ?'
+        ).run(projectId, tenantId, userId);
+
+        if (result.changes === 0) {
+            return false;
+        }
+
+        db.prepare('DELETE FROM sheets WHERE tenant_id = ? AND project_id = ?').run(tenantId, projectId);
+        db.prepare('DELETE FROM snapshots WHERE project_id = ?').run(projectId);
+
+        return true;
+    });
+
+    return deleteWithRelatedData();
 }

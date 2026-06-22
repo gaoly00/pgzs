@@ -1,36 +1,145 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SmartVal
 
-## Getting Started
+SmartVal is a Next.js 16 App Router application for real-estate valuation management. It supports multi-user project management, valuation workbooks, report snapshots, Word template export, audit logs, and role-based administration.
 
-First, run the development server:
+## Tech Stack
+
+- Next.js 16 App Router with Turbopack
+- React 19 and TypeScript
+- Tailwind CSS and shadcn/ui-style primitives
+- Zustand for client cache and UI state
+- SQLite through `better-sqlite3`
+- FortuneSheet for valuation workbooks
+- TipTap for report editing
+- `docx`, `docxtemplater`, `pizzip`, and `mammoth` for Word/report flows
+- Vitest for unit and repository tests
+
+## Local Setup
+
+Create `.env.local`:
+
+```bash
+SESSION_SECRET=<required random secret>
+ADMIN_RESET_SECRET=<admin reset secret>
+```
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Run the development server:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Verification
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Use the Windows-safe commands below in this workspace:
 
-## Learn More
+```bash
+npm.cmd run lint
+npm.cmd test -- --run
+npm.cmd run build
+```
 
-To learn more about Next.js, take a look at the following resources:
+Current baseline:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `npm.cmd run lint` passes with warnings.
+- `npm.cmd test -- --run` passes 8 test files and 82 tests.
+- `npm.cmd run build` passes.
+- Next.js currently warns that the `middleware` file convention is deprecated in favor of `proxy`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Data Model
 
-## Deploy on Vercel
+Persistent data is stored in `data/smartval.db`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Main tables:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `tenants`
+- `users`
+- `sessions`
+- `projects`
+- `sheets`
+- `snapshots`
+- `audit_logs`
+- `word_templates`
+- `rate_limits`
+- `login_failures`
+
+The project repository enforces `tenant_id + user_id + project_id` checks for project reads, updates, and deletes. Project deletion also removes related sheets and snapshots.
+
+## Auth And Authorization
+
+Session cookies use a random token plus HMAC signature. Only the token hash is stored in SQLite.
+
+Important files:
+
+- `src/lib/auth/session.ts`
+- `src/lib/auth/hmac.ts`
+- `src/lib/auth/store.ts`
+- `src/lib/auth/with-auth.ts`
+- `src/middleware.ts`
+
+Most API routes use `withAuth()`. Project-scoped APIs must also verify project ownership through `getProject(session.tenantId, projectId, session.userId)` before reading, writing, or exporting project data.
+
+## Key Workflows
+
+### Projects
+
+Projects are created and loaded through `/api/projects`. The client store keeps a local cache, while the server remains the source of truth.
+
+### Workbooks
+
+Valuation workbook data is stored in the `sheets` table by `tenant_id`, `project_id`, and `method`.
+
+Main files:
+
+- `src/components/excel/ValuationWorkbookPage.tsx`
+- `src/lib/repositories/sheet-repo.ts`
+- `src/app/api/projects/[id]/sheets/[method]/route.ts`
+
+### Reports
+
+Report content is stored on the project record. Report snapshots are stored in SQLite and export routes verify current project ownership before rendering files.
+
+Main files:
+
+- `src/app/(dashboard)/projects/[id]/report/page.tsx`
+- `src/lib/snapshot-store.ts`
+- `src/app/api/projects/[id]/report/snapshot/route.ts`
+- `src/app/api/reports/[snapshotId]/export/route.ts`
+
+### Templates
+
+Word template metadata is stored in SQLite and template files live under `data/templates/word`. Sales comparison workbook templates currently use a shared file under `data/templates`.
+
+## Client State
+
+Zustand stores:
+
+- current user id
+- project cache loaded from the API
+- temporary workbook/report UI state
+
+Project-level changes such as basic info, valuation methods, anchors, extracted metrics, conclusion, report content, and template selection are patched back to the server.
+
+## Current Technical Debt
+
+- Full tenant isolation for template files is not complete.
+- `middleware.ts` should be migrated to the Next.js 16 `proxy` convention.
+- Lint still reports many warnings, mainly design-token color usage and gradual TypeScript typing debt.
+- Some legacy valuation fields remain for backward compatibility.
+- Several older Chinese comments display poorly in PowerShell output because of encoding history.
+
+## Useful Paths
+
+- `tasks/todo.md` - active remediation plan and review notes
+- `src/lib/db/schema.ts` - SQLite schema and incremental migrations
+- `src/lib/repositories/project-repo.ts` - project persistence and isolation
+- `src/store/index.ts` - client cache and server sync actions
+- `docs/audit-report-2026-02-24.md` - historical audit report, partially stale after the SQLite migration
