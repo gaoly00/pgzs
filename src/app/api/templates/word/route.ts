@@ -1,12 +1,3 @@
-/**
- * Word 模板 API — SQLite 元数据
- * GET  /api/templates/word — 获取模板列表
- * POST /api/templates/word — 上传新模板
- *
- * 模板文件仍存储在磁盘：data/templates/word/{id}.docx
- * 元数据存储在 SQLite word_templates 表
- */
-
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/auth/with-auth';
 import { mkdir, writeFile } from 'fs/promises';
@@ -15,121 +6,128 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '@/lib/db/index';
 
 const WORD_DIR = path.join(process.cwd(), 'data', 'templates', 'word');
-const UPLOAD_ROLES = ['admin', 'manager'];
 
-interface WordTemplateMeta {
+interface WordTemplateRow {
     id: string;
     name: string;
-    originalName: string;
-    placeholders: string[];
+    original_name: string;
+    placeholders: string;
     size: number;
-    uploadedAt: string;
-    uploadedBy: string;
+    uploaded_at: string;
+    uploaded_by: string;
+    template_type?: string;
 }
 
-function rowToMeta(r: any): WordTemplateMeta {
+function parsePlaceholders(value: string): string[] {
+    try {
+        const parsed = JSON.parse(value || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
+function rowToTemplate(row: WordTemplateRow) {
     return {
-        id: r.id,
-        name: r.name,
-        originalName: r.original_name,
-        placeholders: JSON.parse(r.placeholders || '[]'),
-        size: r.size,
-        uploadedAt: r.uploaded_at,
-        uploadedBy: r.uploaded_by,
+        id: row.id,
+        name: row.name,
+        fileName: row.original_name,
+        placeholders: parsePlaceholders(row.placeholders),
+        fileSizeBytes: row.size,
+        uploadedAt: row.uploaded_at,
+        updatedAt: row.uploaded_at,
+        uploadedBy: row.uploaded_by,
+        templateType: row.template_type || 'market_value',
     };
 }
 
-/** GET — 获取 Word 模板列表 */
-export const GET = withAuth(async () => {
+export const GET = withAuth(async (_request: NextRequest, session) => {
     const db = getDb();
-    const rows = db.prepare('SELECT * FROM word_templates ORDER BY uploaded_at DESC').all() as any[];
-    // 返回兼容旧格式的字段名
-    const templates = rows.map(r => ({
-        id: r.id,
-        name: r.name,
-        fileName: r.original_name,
-        placeholders: JSON.parse(r.placeholders || '[]'),
-        fileSizeBytes: r.size,
-        uploadedAt: r.uploaded_at,
-        updatedAt: r.uploaded_at,
-        uploadedBy: r.uploaded_by,
-        templateType: r.template_type || 'market_value',
-    }));
-    return NextResponse.json({ templates });
+    const rows = db.prepare(
+        `SELECT * FROM word_templates
+         WHERE tenant_id = ? OR tenant_id IS NULL
+         ORDER BY uploaded_at DESC`,
+    ).all(session.tenantId) as WordTemplateRow[];
+
+    return NextResponse.json({ templates: rows.map(rowToTemplate) });
 });
 
-/** POST — 上传 Word 模板 */
 export const POST = withAuth(async (request: NextRequest, session) => {
     const formData = await request.formData();
-        const file = formData.get('file') as File | null;
+    const file = formData.get('file') as File | null;
 
-        if (!file) {
-            return NextResponse.json({ error: '未提供文件' }, { status: 400 });
+    if (!file) {
+        return NextResponse.json({ error: 'Missing file' }, { status: 400 });
+    }
+    if (!file.name.endsWith('.docx')) {
+        return NextResponse.json({ error: 'Only .docx files are supported' }, { status: 400 });
+    }
+    if (file.size > 10 * 1024 * 1024) {
+        return NextResponse.json({ error: 'File is too large. Maximum size is 10MB' }, { status: 400 });
+    }
+
+    await mkdir(WORD_DIR, { recursive: true });
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const templateId = uuidv4();
+    const filePath = path.join(WORD_DIR, `${templateId}.docx`);
+    await writeFile(filePath, buffer);
+
+    let placeholders: string[] = [];
+    let htmlContent = '';
+    try {
+        const mammoth = await import('mammoth');
+        const result = await mammoth.default.convertToHtml({ buffer });
+        htmlContent = result.value;
+
+        const regex = /\{\{(\w+)\}\}/g;
+        const found = new Set<string>();
+        let match: RegExpExecArray | null;
+        while ((match = regex.exec(htmlContent)) !== null) {
+            found.add(match[1]);
         }
-        if (!file.name.endsWith('.docx')) {
-            return NextResponse.json({ error: '仅支持 .docx 格式' }, { status: 400 });
-        }
-        if (file.size > 10 * 1024 * 1024) {
-            return NextResponse.json({ error: '文件过大，最大支持 10MB' }, { status: 400 });
-        }
+        placeholders = Array.from(found);
+    } catch (parseErr) {
+        console.warn('[word-templates] Placeholder extraction failed; template was still saved:', parseErr);
+    }
 
-        await mkdir(WORD_DIR, { recursive: true });
+    if (htmlContent) {
+        await writeFile(path.join(WORD_DIR, `${templateId}.html`), htmlContent, 'utf-8');
+    }
 
-        const buffer = Buffer.from(await file.arrayBuffer());
-        const templateId = uuidv4();
-        const filePath = path.join(WORD_DIR, `${templateId}.docx`);
-        await writeFile(filePath, buffer);
+    const templateType = String(formData.get('templateType') || 'market_value');
+    const db = getDb();
+    const now = new Date().toISOString();
 
-        // 提取占位符
-        let placeholders: string[] = [];
-        let htmlContent = '';
-        try {
-            const mammoth = await import('mammoth');
-            const result = await mammoth.default.convertToHtml({ buffer });
-            htmlContent = result.value;
-            const regex = /\{\{(\w+)\}\}/g;
-            const found = new Set<string>();
-            let match;
-            while ((match = regex.exec(htmlContent)) !== null) {
-                found.add(match[1]);
-            }
-            placeholders = Array.from(found);
-        } catch (parseErr) {
-            console.warn('[word-templates] 占位符提取失败，模板仍会保存:', parseErr);
-        }
+    db.prepare(
+        `INSERT INTO word_templates
+         (id, tenant_id, name, original_name, size, placeholders, template_type, uploaded_by, uploaded_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+        templateId,
+        session.tenantId,
+        file.name.replace('.docx', ''),
+        file.name,
+        file.size,
+        JSON.stringify(placeholders),
+        templateType,
+        session.username,
+        now,
+    );
 
-        // 保存 HTML 缓存
-        if (htmlContent) {
-            await writeFile(
-                path.join(WORD_DIR, `${templateId}.html`),
-                htmlContent,
-                'utf-8'
-            );
-        }
+    const template = {
+        id: templateId,
+        name: file.name.replace('.docx', ''),
+        fileName: file.name,
+        placeholders,
+        fileSizeBytes: file.size,
+        uploadedAt: now,
+        updatedAt: now,
+        uploadedBy: session.username,
+        templateType,
+    };
 
-        const templateType = formData.get('templateType') as string || 'market_value';
+    console.log(`[word-templates] Uploaded: ${template.name} (${placeholders.length} placeholders), user: ${session.username}`);
 
-        // 写入 SQLite
-        const db = getDb();
-        const now = new Date().toISOString();
-        db.prepare(
-            `INSERT INTO word_templates (id, name, original_name, size, placeholders, template_type, uploaded_by, uploaded_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-        ).run(templateId, file.name.replace('.docx', ''), file.name, file.size, JSON.stringify(placeholders), templateType, session.username, now);
-
-        const meta = {
-            id: templateId,
-            name: file.name.replace('.docx', ''),
-            fileName: file.name,
-            placeholders,
-            fileSizeBytes: file.size,
-            uploadedAt: now,
-            updatedAt: now,
-            uploadedBy: session.username,
-            templateType,
-        };
-
-        console.log(`[word-templates] 上传成功: ${meta.name} (${placeholders.length} 个占位符), 操作者: ${session.username}`);
-
-        return NextResponse.json({ ok: true, template: meta });
+    return NextResponse.json({ ok: true, template });
 }, ['admin', 'manager']);

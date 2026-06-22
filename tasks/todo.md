@@ -87,10 +87,22 @@ Bring SmartVal to a stable, buildable, testable, and maintainable baseline befor
 - [x] Defer large product/UI polish until engineering gates are stable.
 - [x] Capture remaining follow-up work below.
 
+## Phase 7 - Incremental Hardening
+
+- [x] Migrate Next.js `middleware.ts` to the `proxy.ts` convention.
+- [x] Clean unreadable auth-proxy comments while preserving behavior.
+- [x] Add tenant metadata to `word_templates`.
+- [x] Scope Word template list, detail, delete, migration, and market-report usage by tenant.
+- [x] Preserve legacy templates with `tenant_id IS NULL` during migration.
+- [x] Restore real metadata deletion in the Word template delete route.
+- [x] Add schema tests for Word template tenant filtering.
+- [x] Verify `npm.cmd test -- --run`.
+- [x] Verify `npm.cmd run lint -- --quiet`.
+- [x] Verify `npm.cmd run build`.
+
 ## Remaining Follow-Up Work
 
-- Migrate `middleware.ts` to the Next.js 16 `proxy` convention.
-- Complete tenant isolation for template files and template metadata.
+- Decide whether legacy `tenant_id IS NULL` Word templates should remain globally visible or be reassigned per tenant.
 - Reduce lint warnings gradually, especially design-token color warnings.
 - Replace broad `any` types in shared repositories and API boundaries.
 - Add route-level tests for snapshot export and project audit-log authorization.
@@ -143,3 +155,13 @@ Bring SmartVal to a stable, buildable, testable, and maintainable baseline befor
 
 - README now describes the real project instead of the default Next.js starter.
 - README documents current technical debt and verification commands.
+
+### Phase 7
+
+- Next.js proxy convention replaces the deprecated middleware file.
+- Word templates are tenant-scoped for new uploads and tenant-filtered for reads/deletes/report generation.
+- Legacy null-tenant templates remain visible until a product decision is made.
+- Verification passed:
+  - `npm.cmd test -- --run` (9 files, 84 tests)
+  - `npm.cmd run lint -- --quiet`
+  - `npm.cmd run build`

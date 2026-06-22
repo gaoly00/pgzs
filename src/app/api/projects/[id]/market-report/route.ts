@@ -7,6 +7,7 @@ import DocxtemplaterImport from 'docxtemplater';
 import { buildMarketReportData } from '@/lib/market-approach-report';
 import type { TableRow } from '@/lib/market-approach-report';
 import { getProject } from '@/lib/repositories/project-repo';
+import { getDb } from '@/lib/db/index';
 
 // ESM/CJS 兼容
 const PizZip = (PizZipImport as any).default || PizZipImport;
@@ -123,6 +124,14 @@ export async function POST(
     }
 
     // 1. 读取 Word 模板
+    const template = getDb().prepare(
+        `SELECT id FROM word_templates
+         WHERE id = ? AND (tenant_id = ? OR tenant_id IS NULL)`,
+    ).get(templateId, session.tenantId);
+    if (!template) {
+        return NextResponse.json({ error: 'Template not found' }, { status: 404 });
+    }
+
     const templatePath = path.join(process.cwd(), 'data', 'templates', 'word', `${templateId}.docx`);
     if (!fs.existsSync(templatePath)) {
         return NextResponse.json({ error: '模板文件不存在' }, { status: 404 });

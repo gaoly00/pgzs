@@ -85,10 +85,12 @@ export const POST = withAuth(async (request: NextRequest, session) => {
                         }
 
                         db.prepare(
-                            `INSERT OR IGNORE INTO word_templates (id, name, original_name, size, placeholders, uploaded_by, uploaded_at)
-                             VALUES (?, ?, ?, ?, ?, ?, ?)`
+                            `INSERT OR IGNORE INTO word_templates
+                             (id, tenant_id, name, original_name, size, placeholders, uploaded_by, uploaded_at)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
                         ).run(
                             t.id,
+                            session.tenantId,
                             t.name || 'Migrated Template',
                             t.fileName || `${t.name || 'template'}.docx`,
                             buffer.length,

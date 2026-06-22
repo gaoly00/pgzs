@@ -50,9 +50,8 @@ npm.cmd run build
 Current baseline:
 
 - `npm.cmd run lint` passes with warnings.
-- `npm.cmd test -- --run` passes 8 test files and 82 tests.
+- `npm.cmd test -- --run` passes 9 test files and 84 tests.
 - `npm.cmd run build` passes.
-- Next.js currently warns that the `middleware` file convention is deprecated in favor of `proxy`.
 
 ## Data Model
 
@@ -83,7 +82,7 @@ Important files:
 - `src/lib/auth/hmac.ts`
 - `src/lib/auth/store.ts`
 - `src/lib/auth/with-auth.ts`
-- `src/middleware.ts`
+- `src/proxy.ts`
 
 Most API routes use `withAuth()`. Project-scoped APIs must also verify project ownership through `getProject(session.tenantId, projectId, session.userId)` before reading, writing, or exporting project data.
 
@@ -130,8 +129,7 @@ Project-level changes such as basic info, valuation methods, anchors, extracted 
 
 ## Current Technical Debt
 
-- Full tenant isolation for template files is not complete.
-- `middleware.ts` should be migrated to the Next.js 16 `proxy` convention.
+- Legacy Word templates with no `tenant_id` remain globally visible until they are reassigned or retired.
 - Lint still reports many warnings, mainly design-token color usage and gradual TypeScript typing debt.
 - Some legacy valuation fields remain for backward compatibility.
 - Several older Chinese comments display poorly in PowerShell output because of encoding history.

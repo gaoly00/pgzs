@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 CREATE TABLE IF NOT EXISTS word_templates (
     id TEXT PRIMARY KEY,
+    tenant_id TEXT,
     name TEXT NOT NULL,
     original_name TEXT NOT NULL,
     size INTEGER NOT NULL DEFAULT 0,
@@ -113,6 +114,7 @@ export function initSchema(): void {
     const migrations = [
         `ALTER TABLE projects ADD COLUMN basic_info TEXT NOT NULL DEFAULT '{}'`,
         `ALTER TABLE word_templates ADD COLUMN template_type TEXT NOT NULL DEFAULT 'market_value'`,
+        `ALTER TABLE word_templates ADD COLUMN tenant_id TEXT`,
         // 安全加固：添加 user_id 外键（数据隔离红线）
         `ALTER TABLE projects ADD COLUMN user_id TEXT REFERENCES users(id)`,
     ];
@@ -128,4 +130,7 @@ export function initSchema(): void {
             ) WHERE user_id IS NULL
         `);
     } catch { /* 回填失败不阻塞启动 */ }
+    try {
+        db.exec('CREATE INDEX IF NOT EXISTS idx_word_templates_tenant ON word_templates(tenant_id, uploaded_at)');
+    } catch { /* index creation should not block startup */ }
 }
