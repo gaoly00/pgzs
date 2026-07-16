@@ -4,19 +4,20 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '@/lib/db/index';
+import type { SnapshotMetrics } from '@/lib/report-data';
 
 export interface ReportSnapshot {
     snapshotId: string;
     projectId: string;
     projectName: string;
     createdAt: string;
-    extractedMetrics: Record<string, string | number | null>;
+    extractedMetrics: SnapshotMetrics;
 }
 
 export function createSnapshot(
     projectId: string,
     projectName: string,
-    extractedMetrics: Record<string, string | number | null>,
+    extractedMetrics: SnapshotMetrics,
 ): ReportSnapshot {
     const snapshot: ReportSnapshot = {
         snapshotId: uuidv4(),

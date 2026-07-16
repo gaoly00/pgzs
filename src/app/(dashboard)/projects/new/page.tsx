@@ -19,7 +19,7 @@ export default function NewProjectPage() {
         const id = await createProjectViaAPI({
           name: '新项目',
           projectNumber: '',
-          projectType: 'real-estate',
+          projectType: 'market-value',
           valuationMethods: [],
         });
         router.replace(`/projects/${id}/basic-info`);

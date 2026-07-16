@@ -11,6 +11,7 @@
  */
 
 import mammoth from 'mammoth';
+import { buildReportData, type ReportFlatData } from '@/lib/report-data';
 
 // ============================================================
 // 占位符提取
@@ -18,7 +19,7 @@ import mammoth from 'mammoth';
 
 /** 从 HTML 或纯文本中提取所有 {{xxx}} 占位符 */
 export function extractPlaceholders(text: string): string[] {
-    const regex = /\{\{([一-鿿\w]+)\}\}/g;
+    const regex = /\{\{([一-鿿\w.[\]-]+)\}\}/g;
     const placeholders = new Set<string>();
     let match;
     while ((match = regex.exec(text)) !== null) {
@@ -40,7 +41,7 @@ export function replacePlaceholders(
     data: Record<string, string | number | null | undefined>,
 ): string {
     if (!html) return '';
-    return html.replace(/\{\{([一-鿿\w]+)\}\}/g, (fullMatch, key: string) => {
+    return html.replace(/\{\{([一-鿿\w.[\]-]+)\}\}/g, (fullMatch, key: string) => {
         const val = data[key];
         if (val !== null && val !== undefined && val !== '') {
             return String(val);
@@ -177,6 +178,7 @@ export async function exportToPdf(htmlContent: string, fileName: string, snapsho
 /** 收集项目所有可用于替换占位符的数据 */
 export function collectProjectData(
     project: {
+        id?: string;
         name: string;
         projectNumber?: string;
         address?: string;
@@ -185,25 +187,56 @@ export function collectProjectData(
         gfa?: number | null;
         basicInfo?: { certificate?: { buildingArea?: number | null } };
         extractedMetrics?: Record<string, string | number | null>;
+        salesResult?: {
+            unitPrice: number | null;
+            totalValue: number | null;
+            status?: 'completed' | 'draft';
+            method?: string;
+            buildingArea?: number | null;
+            updatedAt?: string;
+            adjustedPrices?: Array<{
+                caseId: string;
+                caseName: string;
+                coefficient: number;
+                price: number;
+            }>;
+            weights?: Record<string, number>;
+            weightingMethod?: string;
+        };
+        valuationConclusion?: {
+            methodWeights: Record<string, number>;
+            finalUnitPrice: number | null;
+            finalTotalPrice: number | null;
+            finalTotalPriceWan: number | null;
+            buildingArea: number | null;
+            activeMethods: string[];
+            weightMode?: 'default-equal' | 'manual';
+            updatedAt?: string;
+        };
     },
     extra?: Record<string, string | number | null>,
-): Record<string, string | number | null> {
-    const buildingArea = project.basicInfo?.certificate?.buildingArea ?? project.gfa ?? null;
-
-    const data: Record<string, string | number | null> = {
-        // 项目基础字段
-        project_name: project.name || null,
-        project_number: project.projectNumber || null,
-        property_address: project.address || null,
-        valuation_date: project.valuationDate || null,
-        property_type: project.propertyType || null,
-        gfa: project.gfa ?? null,
-        building_area: buildingArea,
-        report_date: new Date().toLocaleDateString('zh-CN'),
-        // 合并提取指标
-        ...(project.extractedMetrics ?? {}),
-        // 合并额外数据（各方法结果 + 结论）
-        ...(extra ?? {}),
-    };
-    return data;
+): ReportFlatData {
+    return buildReportData(
+        {
+            id: project.id ?? '',
+            name: project.name,
+            projectNumber: project.projectNumber,
+            address: project.address ?? '',
+            valuationDate: project.valuationDate ?? '',
+            propertyType: project.propertyType ?? '',
+            gfa: project.gfa ?? null,
+            basicInfo: project.basicInfo ?? {},
+            extractedMetrics: project.extractedMetrics ?? {},
+            salesResult: project.salesResult ?? { unitPrice: null, totalValue: null },
+            valuationConclusion: project.valuationConclusion ?? {
+                methodWeights: {},
+                finalUnitPrice: null,
+                finalTotalPrice: null,
+                finalTotalPriceWan: null,
+                buildingArea: null,
+                activeMethods: [],
+            },
+        },
+        extra,
+    ).flat;
 }

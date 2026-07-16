@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useSmartValStore } from '@/store';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -44,6 +44,13 @@ const METHOD_STORAGE_MAP: Record<string, string> = {
     'income-approach': 'income-approach',
 };
 
+const WEIGHT_TOLERANCE = 0.01;
+const METHOD_WEIGHT_LABELS: Record<string, string> = {
+    'sales-comp': '比较法',
+    'cost-approach': '成本法',
+    'income-approach': '收益法',
+};
+
 interface MethodResult {
     method: ValuationMethodKey;
     label: string;
@@ -58,15 +65,23 @@ export function ConclusionDashboard({ projectId }: Props) {
 
     const [saving, setSaving] = useState(false);
     const [weights, setWeights] = useState<Record<string, string>>({});
+    const [weightsTouched, setWeightsTouched] = useState(false);
     const [resultsMap, setResultsMap] = useState<Record<string, Record<string, unknown>>>({});
+    const weightInitKeyRef = useRef('');
 
     // 从 localStorage 读取各方法结果
     useEffect(() => {
         if (typeof window === 'undefined') return;
         const map: Record<string, any> = {};
-        for (const [, storageSlug] of Object.entries(METHOD_STORAGE_MAP)) {
+        for (const [method, storageSlug] of Object.entries(METHOD_STORAGE_MAP)) {
             try {
-                const raw = localStorage.getItem(`smartval:${storageSlug}:${projectId}:result`);
+                const keys = method === 'sales-comp'
+                    ? [
+                        `smartval:${storageSlug}:${projectId}:result`,
+                        `smartval:${storageSlug}:v4:${projectId}:result`,
+                    ]
+                    : [`smartval:${storageSlug}:${projectId}:result`];
+                const raw = keys.map((key) => localStorage.getItem(key)).find(Boolean);
                 if (raw) map[storageSlug] = JSON.parse(raw);
             } catch { /* ignore */ }
         }
@@ -87,12 +102,39 @@ export function ConclusionDashboard({ projectId }: Props) {
             const label = VALUATION_METHODS[method] || method;
             const storageSlug = METHOD_STORAGE_MAP[method];
             const data = storageSlug ? resultsMap[storageSlug] : null;
+            const persistedSalesResult = project.salesResult;
 
             let unitPrice: number | null = null;
             let totalValue: number | null = null;
             let hasData = false;
 
-            if (data) {
+            if (
+                method === 'sales-comp'
+                && persistedSalesResult?.method === 'sales-comp'
+                && (
+                    typeof persistedSalesResult.unitPrice === 'number'
+                    || typeof persistedSalesResult.totalValue === 'number'
+                )
+            ) {
+                unitPrice = typeof persistedSalesResult.unitPrice === 'number'
+                    ? persistedSalesResult.unitPrice
+                    : null;
+                totalValue = typeof persistedSalesResult.totalValue === 'number'
+                    ? persistedSalesResult.totalValue
+                    : null;
+
+                const salesArea = typeof persistedSalesResult.buildingArea === 'number' && persistedSalesResult.buildingArea > 0
+                    ? persistedSalesResult.buildingArea
+                    : gfa;
+                if (unitPrice !== null && totalValue === null && salesArea > 0) {
+                    totalValue = unitPrice * salesArea;
+                }
+                if (totalValue !== null && unitPrice === null && salesArea > 0) {
+                    unitPrice = totalValue / salesArea;
+                }
+
+                hasData = unitPrice !== null || totalValue !== null;
+            } else if (data) {
                 if (method === 'income-approach') {
                     unitPrice = typeof data['收益法_估价对象单价'] === 'number' ? data['收益法_估价对象单价']
                         : typeof data.totalUnitPrice === 'number' ? data.totalUnitPrice : null;
@@ -128,75 +170,138 @@ export function ConclusionDashboard({ projectId }: Props) {
         return results;
     }, [project, resultsMap, gfa]);
 
-    // 最终估价结果 — 加权平均
-    const finalResult = useMemo(() => {
-        let totalWeightedPrice = 0;
-        let totalWeight = 0;
+    const activeMethodResults = useMemo(
+        () => methodResults.filter((r) => r.hasData && r.unitPrice !== null),
+        [methodResults],
+    );
 
-        for (const r of methodResults) {
-            if (!r.hasData || r.unitPrice == null) continue;
-            const w = parseFloat(weights[r.method]);
-            if (isNaN(w) || w <= 0) continue;
-            totalWeightedPrice += r.unitPrice * w;
-            totalWeight += w;
+    const hasSavedWeights = useMemo(() => {
+        const savedWeights = project?.valuationConclusion?.methodWeights ?? {};
+        return Object.keys(savedWeights).length > 0;
+    }, [project?.valuationConclusion?.methodWeights]);
+
+    const buildDefaultWeights = useCallback((activeResults: MethodResult[]) => {
+        if (activeResults.length === 0) return {};
+        if (activeResults.length === 1) {
+            return { [activeResults[0].method]: '100' };
         }
 
-        if (totalWeight === 0) {
-            // 无权重时取第一个有数据的方法
-            const first = methodResults.find(r => r.hasData);
-            return {
-                unitPrice: first?.unitPrice ?? null,
-                totalValue: first?.totalValue ?? null,
-            };
+        const base = Math.floor((100 / activeResults.length) * 100) / 100;
+        let used = 0;
+        return activeResults.reduce<Record<string, string>>((acc, result, index) => {
+            const value = index === activeResults.length - 1
+                ? Number((100 - used).toFixed(2))
+                : base;
+            used += value;
+            acc[result.method] = value.toFixed(2).replace(/\.?0+$/, '');
+            return acc;
+        }, {});
+    }, []);
+
+    useEffect(() => {
+        if (!project) return;
+        const activeKey = activeMethodResults.map((r) => r.method).join('|');
+        const savedUpdatedAt = project.valuationConclusion?.updatedAt ?? '';
+        const initKey = `${projectId}:${activeKey}:${savedUpdatedAt}:${hasSavedWeights ? 'saved' : 'default'}`;
+        if (weightInitKeyRef.current === initKey) return;
+
+        if (hasSavedWeights) {
+            const savedWeights = project.valuationConclusion?.methodWeights ?? {};
+            setWeights(Object.fromEntries(
+                Object.entries(savedWeights).map(([method, value]) => [method, String(value)]),
+            ));
+        } else {
+            setWeights(buildDefaultWeights(activeMethodResults));
+        }
+        setWeightsTouched(false);
+        weightInitKeyRef.current = initKey;
+    }, [project, projectId, activeMethodResults, hasSavedWeights, buildDefaultWeights]);
+
+    const weightSummary = useMemo(() => {
+        const parsedWeights = activeMethodResults.reduce<Record<string, number>>((acc, result) => {
+            const value = Number(weights[result.method]);
+            acc[result.method] = Number.isFinite(value) ? value : 0;
+            return acc;
+        }, {});
+        const totalWeight = Object.values(parsedWeights).reduce((sum, value) => sum + value, 0);
+        return {
+            parsedWeights,
+            totalWeight,
+            isValid: Math.abs(totalWeight - 100) < WEIGHT_TOLERANCE,
+        };
+    }, [activeMethodResults, weights]);
+
+    const useDefaultEqualCalculation = !weightsTouched
+        && (!hasSavedWeights || project?.valuationConclusion?.weightMode === 'default-equal');
+
+    const validatedFinalResult = useMemo(() => {
+        if (activeMethodResults.length === 0) {
+            return { unitPrice: null, totalValue: null, totalValueWan: null };
         }
 
-        const unitPrice = totalWeightedPrice / totalWeight;
+        const unitPrice = useDefaultEqualCalculation
+            ? activeMethodResults.reduce((sum, result) => sum + (result.unitPrice ?? 0), 0) / activeMethodResults.length
+            : weightSummary.isValid
+                ? activeMethodResults.reduce((sum, result) => {
+                    const weight = weightSummary.parsedWeights[result.method] ?? 0;
+                    return sum + (result.unitPrice ?? 0) * weight / 100;
+                }, 0)
+                : null;
+
+        const totalValue = unitPrice !== null && gfa > 0 ? unitPrice * gfa : null;
         return {
             unitPrice,
-            totalValue: unitPrice * gfa,
+            totalValue,
+            totalValueWan: totalValue !== null ? totalValue / 10000 : null,
         };
-    }, [methodResults, weights, gfa]);
+    }, [activeMethodResults, useDefaultEqualCalculation, weightSummary, gfa]);
 
     // 保存
     const handleSave = useCallback(async () => {
         if (!project) return;
+        if (activeMethodResults.length === 0) {
+            toast.error('暂无有效估价方法结果，无法保存结论');
+            return;
+        }
+        if (!weightSummary.isValid) {
+            toast.error(`当前有效估价方法权重合计为 ${weightSummary.totalWeight.toFixed(2).replace(/\.?0+$/, '')}%，请调整为 100% 后再保存结论。`);
+            return;
+        }
+        if (validatedFinalResult.unitPrice === null || validatedFinalResult.totalValue === null) {
+            toast.error(gfa > 0 ? '最终估价结果待补充' : '建筑面积待补充，无法保存结论');
+            return;
+        }
         setSaving(true);
         try {
-            // 保存结论数据到 localStorage 供报告系统使用
-            localStorage.setItem(`smartval:conclusion:${projectId}`, JSON.stringify({
-                weights,
-                finalUnitPrice: finalResult.unitPrice,
-                finalTotalValue: finalResult.totalValue,
-                gfa,
-            }));
-
+            const methodWeights = activeMethodResults.reduce<Record<string, number>>((acc, result) => {
+                acc[result.method] = weightSummary.parsedWeights[result.method] ?? 0;
+                return acc;
+            }, {});
+            const valuationConclusion = {
+                methodWeights,
+                finalUnitPrice: validatedFinalResult.unitPrice,
+                finalTotalPrice: validatedFinalResult.totalValue,
+                finalTotalPriceWan: validatedFinalResult.totalValueWan,
+                buildingArea: gfa > 0 ? gfa : null,
+                activeMethods: activeMethodResults.map((result) => result.method),
+                weightMode: useDefaultEqualCalculation ? 'default-equal' as const : 'manual' as const,
+                updatedAt: new Date().toISOString(),
+            };
             const result = await apiPatch(`/api/projects/${projectId}`, {
-                salesResult: {
-                    unitPrice: finalResult.unitPrice,
-                    totalValue: finalResult.totalValue,
-                    weights,
-                    gfa,
-                },
+                valuationConclusion,
             });
             if (result.ok) {
-                updateConclusion(projectId, {
-                    salesResult: {
-                        unitPrice: finalResult.unitPrice,
-                        totalValue: finalResult.totalValue,
-                    },
-                });
+                updateConclusion(projectId, valuationConclusion);
                 toast.success('已保存');
                 const wParts: string[] = [];
-                for (const [m, w] of Object.entries(weights)) {
-                    const wv = parseFloat(w);
-                    if (!isNaN(wv) && wv > 0) {
-                        const lm: Record<string, string> = { 'sales-comp': '比较法', 'cost-approach': '成本法', 'income-approach': '收益法' };
-                        wParts.push(`${lm[m] || m}${wv}%`);
+                for (const [method, weight] of Object.entries(methodWeights)) {
+                    if (weight > 0) {
+                        wParts.push(`${METHOD_WEIGHT_LABELS[method] || method}${weight}%`);
                     }
                 }
                 apiPost(`/api/projects/${projectId}/audit-logs`, {
                     action: 'conclusion.save',
-                    details: `估价结论 — 最终单价: ¥${(finalResult.unitPrice ?? 0).toFixed(0)}/㎡, 总价: ${((finalResult.totalValue ?? 0) / 10000).toFixed(2)} 万元${wParts.length > 0 ? ', 权重: ' + wParts.join('、') : ''}`,
+                    details: `估价结论 - 最终单价: ${(validatedFinalResult.unitPrice ?? 0).toFixed(2)} 元/㎡, 总价: ${(validatedFinalResult.totalValueWan ?? 0).toFixed(2)} 万元${wParts.length > 0 ? ', 权重: ' + wParts.join('、') : ''}`,
                 }).catch(() => {});
             } else {
                 toast.error('保存失败');
@@ -206,7 +311,7 @@ export function ConclusionDashboard({ projectId }: Props) {
         } finally {
             setSaving(false);
         }
-    }, [project, projectId, weights, finalResult, gfa]);
+    }, [project, projectId, gfa, updateConclusion, activeMethodResults, weightSummary, validatedFinalResult, useDefaultEqualCalculation]);
 
     // 格式化总价
     const fmtTotal = (v: number) => v >= 10000 ? `${(v / 10000).toFixed(2)}万` : formatCurrency(v);
@@ -305,7 +410,10 @@ export function ConclusionDashboard({ projectId }: Props) {
                                                     <div className="flex items-center justify-center gap-1">
                                                         <input
                                                             value={weights[result.method] ?? ''}
-                                                            onChange={e => setWeights(prev => ({ ...prev, [result.method]: e.target.value }))}
+                                                            onChange={e => {
+                                                                setWeightsTouched(true);
+                                                                setWeights(prev => ({ ...prev, [result.method]: e.target.value }));
+                                                            }}
                                                             placeholder="—"
                                                             className="w-16 text-center font-mono text-base font-bold bg-transparent outline-none border-b border-dashed border-slate-300 focus:border-slate-500"
                                                         />
@@ -331,25 +439,25 @@ export function ConclusionDashboard({ projectId }: Props) {
                     </CardHeader>
                     <CardContent>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                            <div className="p-4 rounded-lg bg-white/80 dark:bg-slate-900/50 border border-primary/10 dark:border-primary/20">
+                            <div className="order-2 p-4 rounded-lg bg-white/80 dark:bg-slate-900/50 border border-primary/10 dark:border-primary/20">
                                 <p className="text-xs text-muted-foreground mb-1">估价单价</p>
                                 <p className="text-2xl font-bold text-primary">
-                                    {finalResult.unitPrice !== null
-                                        ? `¥${formatCurrency(finalResult.unitPrice)}`
+                                    {validatedFinalResult.unitPrice !== null
+                                        ? `¥${formatCurrency(validatedFinalResult.unitPrice)}`
                                         : '—'}
                                 </p>
                                 <p className="text-[10px] text-muted-foreground mt-0.5">元/㎡</p>
                             </div>
-                            <div className="p-4 rounded-lg bg-white/80 dark:bg-slate-900/50 border border-primary/10 dark:border-primary/20">
+                            <div className="order-1 p-4 rounded-lg bg-white/80 dark:bg-slate-900/50 border border-primary/10 dark:border-primary/20">
                                 <p className="text-xs text-muted-foreground mb-1">估价总价</p>
                                 <p className="text-2xl font-bold text-primary">
-                                    {finalResult.totalValue !== null
-                                        ? `¥${fmtTotal(finalResult.totalValue)}`
+                                    {validatedFinalResult.totalValue !== null
+                                        ? `¥${fmtTotal(validatedFinalResult.totalValue)}`
                                         : '—'}
                                 </p>
                                 <p className="text-[10px] text-muted-foreground mt-0.5">元</p>
                             </div>
-                            <div className="p-4 rounded-lg bg-white/80 dark:bg-slate-900/50 border border-primary/10 dark:border-primary/20">
+                            <div className="order-3 p-4 rounded-lg bg-white/80 dark:bg-slate-900/50 border border-primary/10 dark:border-primary/20">
                                 <p className="text-xs text-muted-foreground mb-1">建筑面积</p>
                                 <p className="text-2xl font-bold">
                                     {gfa > 0

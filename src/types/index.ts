@@ -2,10 +2,16 @@
 // SmartVal — Core Data Types
 // ============================================================
 
-import type { SharedProject, BasicInfo, BasicInfoClient, BasicInfoSubjectExt, BasicInfoCertificate } from './shared';
-export type { SharedProject, BasicInfo, BasicInfoClient, BasicInfoSubjectExt, BasicInfoCertificate } from './shared';
+import type { SharedProject, SharedSalesResult, SharedValuationConclusion, BasicInfo, BasicInfoClient, BasicInfoSubjectExt, BasicInfoCertificate } from './shared';
+export type { SharedProject, SharedSalesResult, SharedValuationConclusion, BasicInfo, BasicInfoClient, BasicInfoSubjectExt, BasicInfoCertificate } from './shared';
 
-export type ProjectValuationType = 'real-estate' | 'land';
+export type ProjectValuationType =
+  | 'market-value'
+  | 'rent-evaluation'
+  | 'land-value-added-tax'
+  // legacy values kept for existing projects
+  | 'real-estate'
+  | 'land';
 
 /** 估价方法 Key */
 export type ValuationMethodKey =
@@ -28,6 +34,18 @@ export const VALUATION_METHODS_CONFIG: Record<
   ProjectValuationType,
   { key: ValuationMethodKey; label: string }[]
 > = {
+  'market-value': [
+    { key: 'sales-comp', label: '比较法' },
+    { key: 'cost-approach', label: '成本法' },
+    { key: 'income-approach', label: '收益法' },
+    { key: 'hypothetical-dev', label: '假设开发法' },
+  ],
+  'rent-evaluation': [
+    { key: 'sales-comp', label: '比较法' },
+  ],
+  'land-value-added-tax': [
+    { key: 'cost-approach', label: '成本法' },
+  ],
   'real-estate': [
     { key: 'sales-comp', label: '比较法' },
     { key: 'cost-approach', label: '成本法' },
@@ -121,10 +139,8 @@ export interface SalesAnchors {
 }
 
 /** Extracted numeric results from the spreadsheet via anchors (Legacy/Typed subset) */
-export interface SalesResult {
-  unitPrice: number | null;
-  totalValue: number | null;
-}
+export type SalesResult = SharedSalesResult;
+export type ValuationConclusionResult = SharedValuationConclusion;
 
 export interface CustomFieldDef {
   key: string;
@@ -158,6 +174,7 @@ export interface Project extends SharedProject {
   valuationMethods: ValuationMethodKey[];
   salesAnchors: SalesAnchors;
   salesResult: SalesResult;
+  valuationConclusion: ValuationConclusionResult;
   customFields: CustomFieldDef[];
   // 前端专属字段（可选，不存在于数据库）
   salesCompCases?: SalesCompCase[];

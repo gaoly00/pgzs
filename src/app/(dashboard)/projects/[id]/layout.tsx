@@ -24,15 +24,22 @@ import {
 import { useSmartValStore } from "@/store"
 import { toast } from "sonner"
 import { useCurrentUser } from "@/components/auth/require-role"
-import type { Project } from "@/types"
+import type { Project, ValuationMethodKey } from "@/types"
 
-const TABS = [
-  { label: "基本信息", href: (id: string) => `/projects/${id}/basic-info` },
-  { label: "比较法", href: (id: string) => `/projects/${id}/sales-comp` },
-  { label: "成本法", href: (id: string) => `/projects/${id}/cost` },
-  { label: "收益法", href: (id: string) => `/projects/${id}/income` },
-  { label: "测算结果", href: (id: string) => `/projects/${id}/conclusion` },
-  { label: "估价报告", href: (id: string) => `/projects/${id}/report` },
+type ProjectNavTab = {
+  label: string
+  methodKey: ValuationMethodKey | null
+  href: (id: string) => string
+}
+
+const TABS: ProjectNavTab[] = [
+  { label: "基本信息", methodKey: null, href: (id: string) => `/projects/${id}/basic-info` },
+  { label: "比较法", methodKey: "sales-comp", href: (id: string) => `/projects/${id}/sales-comp` },
+  { label: "成本法", methodKey: "cost-approach", href: (id: string) => `/projects/${id}/cost` },
+  { label: "收益法", methodKey: "income-approach", href: (id: string) => `/projects/${id}/income` },
+  { label: "假设开发法", methodKey: "hypothetical-dev", href: (id: string) => `/projects/${id}/hypothetical-dev` },
+  { label: "测算结果", methodKey: null, href: (id: string) => `/projects/${id}/conclusion` },
+  { label: "估价报告", methodKey: null, href: (id: string) => `/projects/${id}/report` },
 ]
 
 export default function ProjectLayout({
@@ -119,6 +126,11 @@ export default function ProjectLayout({
     )
   }
 
+  const selectedMethods = project.valuationMethods ?? []
+  const visibleTabs = TABS.filter(
+    (tab) => tab.methodKey === null || selectedMethods.includes(tab.methodKey)
+  )
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* 顶部导航：面包屑 + Tab（同一行） */}
@@ -142,7 +154,7 @@ export default function ProjectLayout({
 
           {/* Tabs */}
           <nav className="flex items-center gap-1" role="tablist">
-            {TABS.map((tab) => {
+            {visibleTabs.map((tab) => {
               const href = tab.href(id)
               const active = pathname === href || pathname.startsWith(href + "/")
               return (

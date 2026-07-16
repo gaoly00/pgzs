@@ -19,9 +19,6 @@ import {
   VALUATION_METHODS_CONFIG,
 } from '@/types';
 
-// ── Options ──────────────────────────────────────────────
-const PURPOSE_PREDEFINED = ['市场价值', '课税', '租金', '抵押', '司法'] as const;
-const PURPOSE_OPTIONS = [...PURPOSE_PREDEFINED, '其他'] as const;
 // ── Tiny field ───────────────────────────────────────────
 function Field({ label, htmlFor, children, className = '' }: { label: string; htmlFor?: string; children: React.ReactNode; className?: string }) {
   return (
@@ -53,7 +50,7 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
 
   const [projectName, setProjectName] = useState(project?.name || '');
   const [projectNumber, setProjectNumber] = useState(project?.projectNumber || '');
-  const [projectType, setProjectType] = useState<ProjectValuationType>(project?.projectType || 'real-estate');
+  const [projectType, setProjectType] = useState<ProjectValuationType>(project?.projectType === 'real-estate' || project?.projectType === 'land' ? 'market-value' : (project?.projectType || 'market-value'));
   const [valuationMethods, setValuationMethods] = useState<ValuationMethodKey[]>(project?.valuationMethods || []);
   const [valuationDate, setValuationDate] = useState(project?.valuationDate || new Date().toISOString().split('T')[0]);
 
@@ -93,7 +90,7 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
     if (!project) return;
     setProjectName(project.name || '');
     setProjectNumber(project.projectNumber || '');
-    setProjectType(project.projectType || 'real-estate');
+    setProjectType(project.projectType === 'real-estate' || project.projectType === 'land' ? 'market-value' : (project.projectType || 'market-value'));
     setValuationDate(project.valuationDate || new Date().toISOString().split('T')[0]);
     setValuationMethods(project.valuationMethods || []);
     setForm(project.basicInfo || {});
@@ -113,7 +110,6 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
 
   const certType = form.certificate?.certType;
   const isSeparate = certType === 'separate';
-  const purposeOther = !!form.valuationPurpose && !(PURPOSE_PREDEFINED as readonly string[]).includes(form.valuationPurpose);
   const availMethods = VALUATION_METHODS_CONFIG[projectType];
 
   const up = useCallback((patch: Partial<BasicInfo>) => {
@@ -310,28 +306,15 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="real-estate">房地产项目</SelectItem>
-                  <SelectItem value="land">土地项目</SelectItem>
+                  <SelectItem value="market-value">市场价值评估</SelectItem>
+                  <SelectItem value="rent-evaluation">租金评估</SelectItem>
+                  <SelectItem value="land-value-added-tax">土地增值税课税评估</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
               <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">价值时点</label>
               <Input type="date" value={valuationDate} onChange={(e) => { pushSnapshot(); setValuationDate(e.target.value); }} className={inputCl('shadow-none')} />
-            </div>
-            <div className="space-y-2">
-              <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">估价目的</label>
-              <Select value={purposeOther ? '其他' : (form.valuationPurpose || '')} onValueChange={(v) => up({ valuationPurpose: v })}>
-                <SelectTrigger className={inputCl('shadow-none')}>
-                  <SelectValue placeholder="选择估价目的" />
-                </SelectTrigger>
-                <SelectContent>
-                  {PURPOSE_OPTIONS.map((o) => (<SelectItem key={o} value={o}>{o}</SelectItem>))}
-                </SelectContent>
-              </Select>
-              {purposeOther && (
-                <Input value={form.valuationPurpose || ''} onChange={(e) => up({ valuationPurpose: e.target.value })} placeholder="请输入自定义估价目的" className={inputCl('shadow-none mt-2')} />
-              )}
             </div>
             <div className="col-span-2 space-y-2">
               <label className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">估价方法</label>

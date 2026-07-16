@@ -11,15 +11,15 @@ import { apiGet, apiPost } from '@/lib/api-client';
 import { PageShell, StatusBadge } from '@/components/layout/page-shell';
 
 const TEMPLATE_TYPES = [
-    { key: 'market_value', label: '市场价值' },
-    { key: 'market_rent', label: '市场租金' },
-    { key: 'tax_assessment', label: '课税评估' },
+    { key: 'market-value', label: '市场价值评估模板' },
+    { key: 'rent-evaluation', label: '租金评估模板' },
+    { key: 'land-value-added-tax', label: '土地增值税课税评估模板' },
 ] as const;
 
 export default function SettingsPage() {
     const router = useRouter();
     const [user, setUser] = useState<{ username: string; role?: string } | null>(null);
-    const [templateType, setTemplateType] = useState('market_value');
+    const [templateType, setTemplateType] = useState('market-value');
     const [templates, setTemplates] = useState<any[]>([]);
     const [uploading, setUploading] = useState(false);
     const fileRef = useRef<HTMLInputElement>(null);

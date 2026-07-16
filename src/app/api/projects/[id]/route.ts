@@ -43,7 +43,7 @@ export const PATCH = withAuth(async (
     const allowedFields = [
         'name', 'projectNumber', 'projectType', 'valuationDate',
         'propertyType', 'gfa', 'address', 'valuationMethods',
-        'salesAnchors', 'salesResult', 'extractedMetrics',
+        'salesAnchors', 'salesResult', 'valuationConclusion', 'extractedMetrics',
         'customFields', 'templateId', 'reportContent', 'status',
         'basicInfo',
     ];

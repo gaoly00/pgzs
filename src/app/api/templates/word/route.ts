@@ -27,6 +27,13 @@ function parsePlaceholders(value: string): string[] {
     }
 }
 
+function normalizeTemplateType(value?: string): string {
+    if (value === 'market_value') return 'market-value';
+    if (value === 'market_rent') return 'rent-evaluation';
+    if (value === 'tax_assessment') return 'land-value-added-tax';
+    return value || 'market-value';
+}
+
 function rowToTemplate(row: WordTemplateRow) {
     return {
         id: row.id,
@@ -37,8 +44,12 @@ function rowToTemplate(row: WordTemplateRow) {
         uploadedAt: row.uploaded_at,
         updatedAt: row.uploaded_at,
         uploadedBy: row.uploaded_by,
-        templateType: row.template_type || 'market_value',
+        templateType: normalizeTemplateType(row.template_type),
     };
+}
+
+function isZipBasedDocx(buffer: Buffer): boolean {
+    return buffer.length >= 2 && buffer[0] === 0x50 && buffer[1] === 0x4b;
 }
 
 export const GET = withAuth(async (_request: NextRequest, session) => {
@@ -69,6 +80,12 @@ export const POST = withAuth(async (request: NextRequest, session) => {
     await mkdir(WORD_DIR, { recursive: true });
 
     const buffer = Buffer.from(await file.arrayBuffer());
+    if (!isZipBasedDocx(buffer)) {
+        return NextResponse.json({
+            error: '请上传真正的 .docx 文件。当前文件像是 .doc / WPS 97-2003 格式或被改了后缀，请用 Word/WPS 另存为“Word 文档（*.docx）”后再上传。',
+        }, { status: 400 });
+    }
+
     const templateId = uuidv4();
     const filePath = path.join(WORD_DIR, `${templateId}.docx`);
     await writeFile(filePath, buffer);
@@ -95,7 +112,7 @@ export const POST = withAuth(async (request: NextRequest, session) => {
         await writeFile(path.join(WORD_DIR, `${templateId}.html`), htmlContent, 'utf-8');
     }
 
-    const templateType = String(formData.get('templateType') || 'market_value');
+    const templateType = normalizeTemplateType(String(formData.get('templateType') || 'market-value'));
     const db = getDb();
     const now = new Date().toISOString();
 

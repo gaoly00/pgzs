@@ -8,6 +8,7 @@ import type {
     ValuationMethodKey,
     SalesAnchor,
     CustomFieldDef,
+    ValuationConclusionResult,
 } from '@/types';
 import { getCellValue, getCellNumberValue } from '@/lib/excel-utils';
 import { STANDARD_FIELDS } from '@/lib/valuation-schema';
@@ -55,7 +56,7 @@ interface SmartValState {
     extractMetricsFromData: (projectId: string, data: any) => void;
 
     // Conclusion
-    updateConclusion: (projectId: string, patch: any) => void;
+    updateConclusion: (projectId: string, patch: Partial<ValuationConclusionResult>) => void;
 
     // BasicInfo
     updateBasicInfo: (projectId: string, patch: Partial<BasicInfo>) => void;
@@ -161,6 +162,14 @@ export const useSmartValStore = create<SmartValState>()(
                         sheetData: serverProject.sheetData ?? {},
                         salesAnchors: serverProject.salesAnchors ?? {},
                         salesResult: serverProject.salesResult ?? { unitPrice: null, totalValue: null },
+                        valuationConclusion: serverProject.valuationConclusion ?? {
+                            methodWeights: {},
+                            finalUnitPrice: null,
+                            finalTotalPrice: null,
+                            finalTotalPriceWan: null,
+                            buildingArea: null,
+                            activeMethods: [],
+                        },
                         extractedMetrics: serverProject.extractedMetrics ?? {},
                         customFields: serverProject.customFields ?? [],
                         status: serverProject.status ?? { isDirty: false, reportGeneratedAt: null },
@@ -324,24 +333,28 @@ export const useSmartValStore = create<SmartValState>()(
             },
 
             // ---- Conclusion ----
-            updateConclusion: (projectId, patch: any) => {
+            updateConclusion: (projectId, patch) => {
                 const project = get().projects.find(p => p.id === projectId);
-                const conclusion = { ...(project?.conclusion ?? { selectedMethod: 'salesComp' as const, manualUnitPrice: null, manualReason: '' }), ...patch };
-                const salesResult = patch.salesResult && project
-                    ? { ...project.salesResult, ...patch.salesResult }
-                    : undefined;
+                const valuationConclusion: ValuationConclusionResult = {
+                    methodWeights: {},
+                    finalUnitPrice: null,
+                    finalTotalPrice: null,
+                    finalTotalPriceWan: null,
+                    buildingArea: null,
+                    activeMethods: [],
+                    ...(project?.valuationConclusion ?? {}),
+                    ...patch,
+                };
                 set((state) => ({
                     projects: updateProjectInList(state.projects, projectId, (p) =>
                         setDirty({
                             ...p,
-                            conclusion,
-                            ...(salesResult ? { salesResult } : {}),
+                            valuationConclusion,
                         }),
                     ),
                 }));
                 syncProjectPatch(projectId, {
-                    conclusion,
-                    ...(salesResult ? { salesResult } : {}),
+                    valuationConclusion,
                 } as Partial<Project>);
             },
 

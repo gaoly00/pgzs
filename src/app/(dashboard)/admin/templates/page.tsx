@@ -26,6 +26,12 @@ import {
 } from 'lucide-react';
 import { RequireRole, useCurrentUser, type UserRole } from '@/components/auth/require-role';
 
+const WORD_TEMPLATE_TYPES = [
+    { key: 'market-value', label: '市场价值评估模板', description: '对应基础信息中的“市场价值评估”业务类型' },
+    { key: 'rent-evaluation', label: '租金评估模板', description: '对应基础信息中的“租金评估”业务类型' },
+    { key: 'land-value-added-tax', label: '土地增值税课税评估模板', description: '对应基础信息中的“土地增值税课税评估”业务类型' },
+] as const;
+
 // Excel 模板状态
 interface ExcelTemplateStatus {
     exists: boolean;
@@ -104,6 +110,26 @@ function TemplateManagementContent() {
         }
     };
 
+    const handleDeleteExcel = useCallback(async () => {
+        if (!userCanUpload) {
+            toast.error('权限不足：仅管理员可删除模板');
+            return;
+        }
+        if (!confirm('确定要删除当前 Excel 工作簿模板吗？')) return;
+
+        try {
+            const result = await apiDelete<{ ok: boolean; message?: string; error?: string }>('/api/templates/sales-comp/status');
+            if (result.ok && result.data.ok) {
+                toast.success(result.data.message || 'Excel 模板已删除');
+                fetchExcelStatus();
+            } else {
+                toast.error(result.ok ? (result.data.error || '删除失败') : result.error);
+            }
+        } catch {
+            toast.error('网络错误');
+        }
+    }, [userCanUpload, fetchExcelStatus]);
+
     // ============================================================
     // Word 模板（通过服务端 API 管理）
     // ============================================================
@@ -116,6 +142,7 @@ function TemplateManagementContent() {
         uploadedAt: string;
         updatedAt: string;
         uploadedBy: string;
+        templateType: string;
     }
 
     const [wordTemplates, setWordTemplates] = useState<WordTemplateMeta[]>([]);
@@ -140,7 +167,7 @@ function TemplateManagementContent() {
         fetchWordTemplates();
     }, [fetchWordTemplates]);
 
-    const handleWordUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleWordUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>, templateType: string) => {
         if (!userCanUpload) {
             toast.error('权限不足：仅管理员可上传模板');
             return;
@@ -155,6 +182,7 @@ function TemplateManagementContent() {
         try {
             const formData = new FormData();
             formData.append('file', file);
+            formData.append('templateType', templateType);
             const result = await apiPostForm<{ ok: boolean; template: WordTemplateMeta; error?: string }>('/api/templates/word', formData);
             if (result.ok && result.data.ok) {
                 toast.success(`Word 模板「${result.data.template.name}」上传成功，发现 ${result.data.template.placeholders.length} 个占位符`);
@@ -272,15 +300,20 @@ function TemplateManagementContent() {
                                     <span className="text-sm text-muted-foreground">检查状态...</span>
                                 </div>
                             ) : excelStatus?.exists ? (
-                                <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800">
-                                    <div className="flex items-center gap-2 mb-1">
-                                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                                        <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">已上传</span>
+                                <div className="flex items-center gap-3 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800">
+                                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                                    <div className="flex-1 min-w-0">
+                                        <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">已上传</p>
+                                        <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                                            大小: {formatSize(excelStatus.size)} · 更新: {formatDate(excelStatus.updatedAt)}
+                                        </p>
                                     </div>
-                                    <div className="grid grid-cols-2 gap-1 text-xs text-emerald-700 dark:text-emerald-300">
-                                        <span>大小: {formatSize(excelStatus.size)}</span>
-                                        <span>更新: {formatDate(excelStatus.updatedAt)}</span>
-                                    </div>
+                                    {userCanUpload && (
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-red-500 hover:text-red-600 shrink-0"
+                                            onClick={handleDeleteExcel} title="删除模板">
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </Button>
+                                    )}
                                 </div>
                             ) : (
                                 <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800">
@@ -339,77 +372,77 @@ function TemplateManagementContent() {
                             </div>
                         </div>
 
-                        {/* Word 模板列表 */}
-                        <div className="mb-5">
-                            {wordTemplates.length === 0 ? (
-                                <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800">
-                                    <div className="flex items-center gap-2">
-                                        <XCircle className="h-4 w-4 text-red-600" />
-                                        <span className="text-sm font-semibold text-red-800 dark:text-red-200">未上传</span>
-                                    </div>
-                                    <p className="text-xs text-red-600 dark:text-red-400 mt-1">
-                                        请上传一个含 {'{{field_name}}'} 占位符的 .docx 模板。
-                                    </p>
-                                </div>
-                            ) : (
-                                <div className="space-y-2">
-                                    {wordTemplates.map((tpl) => (
-                                        <div key={tpl.id} className="flex items-center gap-3 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800">
-                                            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                                            <div className="flex-1 min-w-0">
-                                                <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-200 truncate">{tpl.name}</p>
-                                                <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                                                    {tpl.placeholders.length} 个占位符 · {formatDate(tpl.updatedAt)}
-                                                </p>
-                                                {tpl.placeholders.length > 0 && (
-                                                    <div className="flex flex-wrap gap-1 mt-1">
-                                                        {tpl.placeholders.slice(0, 6).map((p) => (
-                                                            <span key={p} className="text-[9px] bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300 px-1 py-0.5 rounded">
-                                                                {`{{${p}}}`}
-                                                            </span>
-                                                        ))}
-                                                        {tpl.placeholders.length > 6 && (
-                                                            <span className="text-[9px] text-muted-foreground">+{tpl.placeholders.length - 6}</span>
-                                                        )}
-                                                    </div>
+                        <div className="space-y-3">
+                            {WORD_TEMPLATE_TYPES.map((type) => {
+                                const templatesOfType = wordTemplates.filter((tpl) => tpl.templateType === type.key);
+                                const latestTemplate = templatesOfType[0];
+
+                                return (
+                                    <div key={type.key} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/30 p-4">
+                                        <div className="mb-3 flex items-start justify-between gap-3">
+                                            <div>
+                                                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{type.label}</h3>
+                                                <p className="mt-0.5 text-[11px] text-muted-foreground">{type.description}</p>
+                                            </div>
+                                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${latestTemplate ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300' : 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300'}`}>
+                                                {latestTemplate ? '已上传' : '未上传'}
+                                            </span>
+                                        </div>
+
+                                        {latestTemplate ? (
+                                            <div className="mb-3 flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/50">
+                                                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="truncate text-sm font-semibold text-emerald-800 dark:text-emerald-200">{latestTemplate.name}</p>
+                                                    <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                                                        {latestTemplate.placeholders.length} 个占位符 · {formatDate(latestTemplate.updatedAt)}
+                                                    </p>
+                                                </div>
+                                                {userCanUpload && (
+                                                    <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-red-500 hover:text-red-600"
+                                                        onClick={() => handleDeleteWord(latestTemplate.id)} title="删除模板">
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </Button>
                                                 )}
                                             </div>
-                                            {userCanUpload && (
-                                                <Button variant="ghost" size="icon" className="h-7 w-7 text-red-500 hover:text-red-600 shrink-0"
-                                                    onClick={() => handleDeleteWord(tpl.id)} title="删除模板">
-                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                </Button>
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
+                                        ) : (
+                                            <div className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-800 dark:bg-red-950/50">
+                                                <div className="flex items-center gap-2">
+                                                    <XCircle className="h-4 w-4 text-red-600" />
+                                                    <span className="text-sm font-semibold text-red-800 dark:text-red-200">尚未上传此业务类型模板</span>
+                                                </div>
+                                                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                                                    上传后，基础信息中选择对应业务类型的项目会匹配此模板。
+                                                </p>
+                                            </div>
+                                        )}
+
+                                        <label className="block">
+                                            <input
+                                                type="file"
+                                                accept=".docx"
+                                                onChange={(e) => handleWordUpload(e, type.key)}
+                                                className="hidden"
+                                                disabled={wordUploading || !userCanUpload}
+                                            />
+                                            <Button
+                                                asChild
+                                                className="h-9 w-full cursor-pointer bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-md hover:from-purple-700 hover:to-pink-700 disabled:opacity-50"
+                                                disabled={wordUploading || !userCanUpload}
+                                            >
+                                                <span>
+                                                    {wordUploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+                                                    {latestTemplate ? '替换此模板' : '上传此模板'}
+                                                </span>
+                                            </Button>
+                                        </label>
+                                    </div>
+                                );
+                            })}
                         </div>
 
-                        {/* Word 操作 */}
-                        <div className="flex items-center gap-2">
-                            <label className="flex-1">
-                                <input
-                                    type="file"
-                                    accept=".docx"
-                                    onChange={handleWordUpload}
-                                    className="hidden"
-                                    disabled={wordUploading || !userCanUpload}
-                                />
-                                <Button
-                                    asChild
-                                    className="w-full h-10 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white shadow-md cursor-pointer disabled:opacity-50"
-                                    disabled={wordUploading || !userCanUpload}
-                                >
-                                    <span>
-                                        {wordUploading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Upload className="h-4 w-4 mr-2" />}
-                                        上传 Word 模板
-                                    </span>
-                                </Button>
-                            </label>
-                        </div>
                         {!userCanUpload && (
-                            <p className="text-[10px] text-muted-foreground mt-2 text-center">仅 admin / manager 可上传</p>
+                            <p className="mt-2 text-center text-[10px] text-muted-foreground">仅 admin / manager 可上传</p>
                         )}
                     </div>
                 </div>

@@ -52,7 +52,7 @@ export const POST = withAuth(async (request: NextRequest, session) => {
         userId: session.userId,
         name: name.trim(),
         projectNumber: projectNumber || '',
-        projectType: projectType || 'real-estate',
+        projectType: projectType || 'market-value',
         valuationDate: valuationDate || new Date().toISOString().split('T')[0],
         propertyType: propertyType || '',
         gfa: gfa ?? null,
@@ -60,6 +60,14 @@ export const POST = withAuth(async (request: NextRequest, session) => {
         valuationMethods: valuationMethods || ['sales-comp'],
         salesAnchors: {},
         salesResult: { unitPrice: null, totalValue: null },
+        valuationConclusion: {
+            methodWeights: {},
+            finalUnitPrice: null,
+            finalTotalPrice: null,
+            finalTotalPriceWan: null,
+            buildingArea: null,
+            activeMethods: [],
+        },
         extractedMetrics: {},
         customFields: [],
         status: {

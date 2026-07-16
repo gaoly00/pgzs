@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const securityHeaders = [
-  { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://server.arcgisonline.com; font-src 'self' data:; connect-src 'self' https://*.tile.openstreetmap.org https://server.arcgisonline.com https://geocode.arcgis.com" },
+  { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:8080; frame-src 'self' http://localhost:8080; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://server.arcgisonline.com; font-src 'self' data:; connect-src 'self' http://localhost:8080 ws://localhost:8080 https://*.tile.openstreetmap.org https://server.arcgisonline.com https://geocode.arcgis.com" },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-XSS-Protection', value: '0' },
@@ -13,7 +13,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   serverExternalPackages: ['better-sqlite3', 'xlsx', 'docxtemplater', 'pizzip'],
   async headers() {
-    return [{ source: '/(.*)', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+    ];
   },
 };
 

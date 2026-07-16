@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useSmartValStore } from '@/store';
-import { apiPost } from '@/lib/api-client';
+import { apiPatch, apiPost } from '@/lib/api-client';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { VALUATION_TEMPLATES, type FactorTemplateItem } from '@/constants/valuation-templates';
+import type { Project, SalesResult } from '@/types';
 
 // ═══════════════════════════════════════════════════════════════
 // 〇、安全公式解析器
@@ -349,7 +350,7 @@ export function MarketApproachConsole({ projectId }: Props) {
         }
         return 'residential';
     });
-    const [saveMsg, setSaveMsg] = useState<string | null>(null);
+    const [isSaving, setIsSaving] = useState(false);
 
     /** 根据模板构建 factors，生成唯一 id 并初始化 caseRatings */
     function buildFactorsFromTemplate(items: FactorTemplateItem[]): Factor[] {
@@ -386,8 +387,6 @@ export function MarketApproachConsole({ projectId }: Props) {
         setState(p => ({ ...p, factors: buildFactorsFromTemplate(items as FactorTemplateItem[]) }));
         toast.success(`已切换为「${VALUATION_TEMPLATES[key as keyof typeof VALUATION_TEMPLATES].label}」模板，打分已重置`);
     }
-    const saveMsgTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
     const [state, setState] = useState<ConsoleState>(() => {
         // 优先从 localStorage 恢复
         if (typeof window !== 'undefined') {
@@ -438,15 +437,53 @@ export function MarketApproachConsole({ projectId }: Props) {
     const storeProject = useSmartValStore((s) => s.projects.find((p) => p.id === projectId));
     const gfa = storeProject?.basicInfo?.certificate?.buildingArea ?? storeProject?.gfa ?? 0;
 
-    const handleSave = useCallback(() => {
+    const handleSave = useCallback(async () => {
+        if (isSaving) return;
+        setIsSaving(true);
         try {
-            localStorage.setItem(storageKey, JSON.stringify(state));
             const fp = finalPriceRef.current;
             const fmtW = (v: number) => parseFloat(v.toFixed(2));
+            const buildingArea = typeof gfa === 'number' && gfa > 0 ? gfa : null;
+            const adjustedPricesPayload = state.cases.map((c) => {
+                const coefficient = calcComprehensiveCoefficient(state.factors, c.id);
+                return {
+                    caseId: c.id,
+                    caseName: c.name || `实例${c.id}`,
+                    coefficient,
+                    price: Math.round(c.basePrice * coefficient),
+                };
+            });
+            const weights = Object.fromEntries(
+                state.cases.map((c) => [
+                    c.id,
+                    state.weightMode === 'average'
+                        ? (state.cases.length > 0 ? 1 / state.cases.length : 0)
+                        : (state.customWeights[c.id] ?? 0),
+                ]),
+            );
+            const finalTotalPrice = buildingArea !== null ? fp * buildingArea : null;
+            const salesResult: SalesResult = {
+                ...(storeProject?.salesResult ?? { unitPrice: null, totalValue: null }),
+                status: 'completed',
+                method: 'sales-comp',
+                unitPrice: fp,
+                totalValue: finalTotalPrice,
+                buildingArea,
+                adjustedPrices: adjustedPricesPayload,
+                weights,
+                weightingMethod: state.weightMode,
+                updatedAt: new Date().toISOString(),
+            };
             const result: Record<string, unknown> = {
                 比较法_最终单价: fmtW(fp),
-                比较法_最终总价: fmtW(fp * gfa),
+                比较法_最终总价: finalTotalPrice !== null ? fmtW(finalTotalPrice) : null,
                 比较法_案例数量: state.cases.length,
+                unitPrice: fmtW(fp),
+                totalValue: finalTotalPrice !== null ? fmtW(finalTotalPrice) : null,
+                buildingArea,
+                adjustedPrices: adjustedPricesPayload,
+                weights,
+                weightingMethod: state.weightMode,
             };
 
             // 每个案例的独立字段
@@ -503,23 +540,32 @@ export function MarketApproachConsole({ projectId }: Props) {
                 return row;
             });
 
+            const response = await apiPatch<{ project: Project }>(`/api/projects/${projectId}`, { salesResult });
+            if (!response.ok) {
+                throw new Error(response.error);
+            }
+
+            useSmartValStore.setState((current) => ({
+                projects: current.projects.map((p) => (
+                    p.id === projectId ? response.data.project : p
+                )),
+            }));
+
+            localStorage.setItem(storageKey, JSON.stringify(state));
             localStorage.setItem(storageKey + ':result', JSON.stringify(result));
             undoStack.current = [];
             setUndoCount(0);
-            setSaveMsg('已保存');
+            toast.success('比较法测算已保存');
             apiPost(`/api/projects/${projectId}/audit-logs`, {
                 action: 'sales-comp.calculate',
                 details: `比较法 — 最终单价: ¥${finalPriceRef.current.toFixed(0)}/㎡, ${state.cases.length} 个案例`,
             }).catch(() => {});
         } catch {
-            setSaveMsg('保存失败');
+            toast.error('比较法测算保存失败，请重试');
+        } finally {
+            setIsSaving(false);
         }
-        clearTimeout(saveMsgTimer.current);
-        saveMsgTimer.current = setTimeout(() => setSaveMsg(null), 2000);
-    }, [storageKey, state]);
-
-    // 组件卸载时清理 timer
-    useEffect(() => () => clearTimeout(saveMsgTimer.current), []);
+    }, [gfa, isSaving, projectId, storageKey, storeProject?.salesResult, state]);
 
     // 交易情况迁移：确保使用数值评分
     useEffect(() => {
@@ -841,7 +887,6 @@ export function MarketApproachConsole({ projectId }: Props) {
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        {saveMsg && <span className={`text-xs ${saveMsg === '已保存' ? 'text-emerald-600' : 'text-red-500'}`}>{saveMsg}</span>}
                         {undoCount > 0 && (
                             <button onClick={undo} className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-500 hover:bg-slate-200 rounded-lg transition-colors">
                                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -851,7 +896,7 @@ export function MarketApproachConsole({ projectId }: Props) {
                                 撤销
                             </button>
                         )}
-                        <button onClick={handleSave} className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg shadow-sm card-shadow transition-colors">
+                        <button onClick={handleSave} disabled={isSaving} className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg shadow-sm card-shadow transition-colors">
                             <Save className="h-4 w-4" />保存
                         </button>
                     </div>

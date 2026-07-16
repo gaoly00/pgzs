@@ -5,7 +5,13 @@
  * 前端 Project 在此基础上添加可选的客户端专属字段。
  */
 
-export type ProjectValuationType = 'real-estate' | 'land';
+export type ProjectValuationType =
+  | 'market-value'
+  | 'rent-evaluation'
+  | 'land-value-added-tax'
+  // legacy values kept for existing projects
+  | 'real-estate'
+  | 'land';
 
 // ============================================================
 // 基本信息 (BasicInfo) — 结构化估价对象基础数据
@@ -84,6 +90,34 @@ export interface BasicInfo {
   sectionExtras?: Record<string, Record<string, string>>;
 }
 
+export interface SharedSalesResult {
+    unitPrice: number | null;
+    totalValue: number | null;
+    status?: 'completed' | 'draft';
+    method?: string;
+    buildingArea?: number | null;
+    updatedAt?: string;
+    adjustedPrices?: Array<{
+        caseId: string;
+        caseName: string;
+        coefficient: number;
+        price: number;
+    }>;
+    weights?: Record<string, number>;
+    weightingMethod?: string;
+}
+
+export interface SharedValuationConclusion {
+    methodWeights: Record<string, number>;
+    finalUnitPrice: number | null;
+    finalTotalPrice: number | null;
+    finalTotalPriceWan: number | null;
+    buildingArea: number | null;
+    activeMethods: string[];
+    weightMode?: 'default-equal' | 'manual';
+    updatedAt?: string;
+}
+
 export interface SharedProject {
     id: string;
     tenantId: string;
@@ -98,7 +132,8 @@ export interface SharedProject {
     address: string;
     valuationMethods: string[];
     salesAnchors: Record<string, any>;
-    salesResult: { unitPrice: number | null; totalValue: number | null };
+    salesResult: SharedSalesResult;
+    valuationConclusion: SharedValuationConclusion;
     extractedMetrics: Record<string, string | number | null>;
     customFields: Array<{ key: string; label: string; valueType: string; unit?: string }>;
     templateId?: string;

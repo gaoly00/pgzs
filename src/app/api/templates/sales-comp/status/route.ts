@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { stat } from 'fs/promises';
+import { stat, unlink } from 'fs/promises';
 import path from 'path';
 import { withAuth } from '@/lib/auth/with-auth';
 
@@ -30,3 +30,18 @@ export const GET = withAuth(async () => {
         });
     }
 });
+
+/**
+ * DELETE /api/templates/sales-comp/status
+ * 删除比较法母板模板
+ * 需要 admin 或 manager 角色
+ */
+export const DELETE = withAuth(async () => {
+    const filePath = path.join(TEMPLATES_DIR, TEMPLATE_FILENAME);
+    try {
+        await unlink(filePath);
+        return NextResponse.json({ ok: true, message: 'Excel 模板已删除' });
+    } catch {
+        return NextResponse.json({ ok: true, message: 'Excel 模板不存在或已删除' });
+    }
+}, ['admin', 'manager']);

@@ -46,7 +46,7 @@ function renderReportHTML(snapshot: ReportSnapshot): string {
     const totalValue = m['subject_value_total'] ?? '—';
 
     const allMetricsRows = Object.entries(m)
-        .filter(([, v]) => v !== null && v !== undefined && v !== '')
+        .filter(([key, v]) => !key.startsWith('__') && v !== null && v !== undefined && v !== '' && typeof v !== 'object')
         .map(([key, val]) => {
             const label = FIELD_LABELS[key] || key;
             return `<tr><td style="padding:8px 12px;border:1px solid #e2e8f0;font-size:13px;color:#475569;">${label}</td><td style="padding:8px 12px;border:1px solid #e2e8f0;font-size:13px;font-family:monospace;">${val}</td></tr>`;
@@ -162,7 +162,7 @@ async function renderReportDOCX(snapshot: ReportSnapshot): Promise<Uint8Array> {
 
     // 构建全量指标表格
     const metricsEntries = Object.entries(m).filter(
-        ([, v]) => v !== null && v !== undefined && v !== '',
+        ([key, v]) => !key.startsWith('__') && v !== null && v !== undefined && v !== '' && typeof v !== 'object',
     );
 
     const headerRow = new TableRow({

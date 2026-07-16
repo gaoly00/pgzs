@@ -26,6 +26,7 @@ function rowToProject(r: any): SharedProject {
         valuationMethods: JSON.parse(r.valuation_methods || '[]'),
         salesAnchors: JSON.parse(r.sales_anchors || '{}'),
         salesResult: JSON.parse(r.sales_result || '{}'),
+        valuationConclusion: JSON.parse(r.valuation_conclusion || '{}'),
         extractedMetrics: JSON.parse(r.extracted_metrics || '{}'),
         customFields: JSON.parse(r.custom_fields || '[]'),
         templateId: r.template_id || undefined,
@@ -76,10 +77,10 @@ export function createProject(tenantId: string, userId: string, project: ServerP
     const db = getDb();
     db.prepare(
         `INSERT INTO projects (id, tenant_id, user_id, name, project_number, project_type, valuation_date,
-         property_type, gfa, address, valuation_methods, sales_anchors, sales_result,
+         property_type, gfa, address, valuation_methods, sales_anchors, sales_result, valuation_conclusion,
          extracted_metrics, custom_fields, template_id, report_content, status, basic_info,
          created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
         project.id, tenantId, userId, project.name, project.projectNumber || null,
         project.projectType, project.valuationDate, project.propertyType,
@@ -87,6 +88,7 @@ export function createProject(tenantId: string, userId: string, project: ServerP
         JSON.stringify(project.valuationMethods),
         JSON.stringify(project.salesAnchors),
         JSON.stringify(project.salesResult),
+        JSON.stringify(project.valuationConclusion ?? {}),
         JSON.stringify(project.extractedMetrics),
         JSON.stringify(project.customFields),
         project.templateId || null, project.reportContent || null,
@@ -119,7 +121,7 @@ export function updateProject(
     db.prepare(
         `UPDATE projects SET name=?, project_number=?, project_type=?, valuation_date=?,
          property_type=?, gfa=?, address=?, valuation_methods=?, sales_anchors=?,
-         sales_result=?, extracted_metrics=?, custom_fields=?, template_id=?,
+         sales_result=?, valuation_conclusion=?, extracted_metrics=?, custom_fields=?, template_id=?,
          report_content=?, status=?, basic_info=?, updated_at=?
          WHERE id=? AND tenant_id=? AND user_id=?`
     ).run(
@@ -128,6 +130,7 @@ export function updateProject(
         JSON.stringify(merged.valuationMethods),
         JSON.stringify(merged.salesAnchors),
         JSON.stringify(merged.salesResult),
+        JSON.stringify(merged.valuationConclusion ?? {}),
         JSON.stringify(merged.extractedMetrics),
         JSON.stringify(merged.customFields),
         merged.templateId || null, merged.reportContent || null,

@@ -40,6 +40,14 @@ describe('Project Repository', () => {
       valuationMethods: ['sales-comp'],
       salesAnchors: {},
       salesResult: { unitPrice: null, totalValue: null },
+      valuationConclusion: {
+        methodWeights: {},
+        finalUnitPrice: null,
+        finalTotalPrice: null,
+        finalTotalPriceWan: null,
+        buildingArea: null,
+        activeMethods: [],
+      },
       extractedMetrics: {},
       customFields: [],
       status: { isDirty: false, reportGeneratedAt: null },
@@ -76,6 +84,14 @@ describe('Project Repository', () => {
         valuationMethods: ['cost'],
         salesAnchors: {},
         salesResult: { unitPrice: null, totalValue: null },
+        valuationConclusion: {
+          methodWeights: {},
+          finalUnitPrice: null,
+          finalTotalPrice: null,
+          finalTotalPriceWan: null,
+          buildingArea: null,
+          activeMethods: [],
+        },
         extractedMetrics: {},
         customFields: [],
         status: { isDirty: false, reportGeneratedAt: null },
@@ -171,6 +187,14 @@ describe('Project Repository', () => {
         valuationMethods: ['sales-comp'],
         salesAnchors: {},
         salesResult: { unitPrice: null, totalValue: null },
+        valuationConclusion: {
+          methodWeights: {},
+          finalUnitPrice: null,
+          finalTotalPrice: null,
+          finalTotalPriceWan: null,
+          buildingArea: null,
+          activeMethods: [],
+        },
         extractedMetrics: {},
         customFields: [],
         status: { isDirty: false, reportGeneratedAt: null },
@@ -216,6 +240,60 @@ describe('Project Repository', () => {
       // Verify original unchanged
       const original = getProject(testTenantId, testProjectId, testUserId);
       expect(original?.name).toBe('Test Project');
+    });
+
+    it('should persist sales comparison result metadata', () => {
+      updateProject(testTenantId, testProjectId, testUserId, {
+        salesResult: {
+          unitPrice: 15612,
+          totalValue: 1561200,
+          status: 'completed',
+          method: 'sales-comp',
+          buildingArea: 100,
+          adjustedPrices: [
+            { caseId: 'A', caseName: '实例A', coefficient: 1.02, price: 15300 },
+          ],
+          weights: { A: 1 },
+          weightingMethod: 'average',
+          updatedAt: '2026-06-23T00:00:00.000Z',
+        },
+      });
+
+      const retrieved = getProject(testTenantId, testProjectId, testUserId);
+
+      expect(retrieved?.salesResult.unitPrice).toBe(15612);
+      expect(retrieved?.salesResult.totalValue).toBe(1561200);
+      expect(retrieved?.salesResult.status).toBe('completed');
+      expect(retrieved?.salesResult.method).toBe('sales-comp');
+      expect(retrieved?.salesResult.buildingArea).toBe(100);
+      expect(retrieved?.salesResult.adjustedPrices?.[0].price).toBe(15300);
+      expect(retrieved?.salesResult.weights?.A).toBe(1);
+      expect(retrieved?.salesResult.weightingMethod).toBe('average');
+    });
+
+    it('should persist valuation conclusion weights and final result', () => {
+      updateProject(testTenantId, testProjectId, testUserId, {
+        valuationConclusion: {
+          methodWeights: { 'sales-comp': 100 },
+          finalUnitPrice: 15612,
+          finalTotalPrice: 1561200,
+          finalTotalPriceWan: 156.12,
+          buildingArea: 100,
+          activeMethods: ['sales-comp'],
+          weightMode: 'manual',
+          updatedAt: '2026-06-23T00:00:00.000Z',
+        },
+      });
+
+      const retrieved = getProject(testTenantId, testProjectId, testUserId);
+
+      expect(retrieved?.valuationConclusion.methodWeights['sales-comp']).toBe(100);
+      expect(retrieved?.valuationConclusion.finalUnitPrice).toBe(15612);
+      expect(retrieved?.valuationConclusion.finalTotalPrice).toBe(1561200);
+      expect(retrieved?.valuationConclusion.finalTotalPriceWan).toBe(156.12);
+      expect(retrieved?.valuationConclusion.buildingArea).toBe(100);
+      expect(retrieved?.valuationConclusion.activeMethods).toEqual(['sales-comp']);
+      expect(retrieved?.valuationConclusion.weightMode).toBe('manual');
     });
   });
 

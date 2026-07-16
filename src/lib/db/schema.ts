@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS projects (
     valuation_methods TEXT NOT NULL DEFAULT '[]',
     sales_anchors TEXT NOT NULL DEFAULT '{}',
     sales_result TEXT NOT NULL DEFAULT '{}',
+    valuation_conclusion TEXT NOT NULL DEFAULT '{}',
     extracted_metrics TEXT NOT NULL DEFAULT '{}',
     custom_fields TEXT NOT NULL DEFAULT '[]',
     template_id TEXT,
@@ -113,10 +114,11 @@ export function initSchema(): void {
     // 增量迁移 — 若列已存在则跳过
     const migrations = [
         `ALTER TABLE projects ADD COLUMN basic_info TEXT NOT NULL DEFAULT '{}'`,
-        `ALTER TABLE word_templates ADD COLUMN template_type TEXT NOT NULL DEFAULT 'market_value'`,
+        `ALTER TABLE word_templates ADD COLUMN template_type TEXT NOT NULL DEFAULT 'market-value'`,
         `ALTER TABLE word_templates ADD COLUMN tenant_id TEXT`,
         // 安全加固：添加 user_id 外键（数据隔离红线）
         `ALTER TABLE projects ADD COLUMN user_id TEXT REFERENCES users(id)`,
+        `ALTER TABLE projects ADD COLUMN valuation_conclusion TEXT NOT NULL DEFAULT '{}'`,
     ];
     for (const sql of migrations) {
         try { db.exec(sql); } catch { /* 列已存在 */ }

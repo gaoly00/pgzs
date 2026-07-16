@@ -131,9 +131,9 @@ function migrateProjects() {
     `INSERT OR IGNORE INTO projects
      (id, tenant_id, name, project_number, project_type, valuation_date,
       property_type, gfa, address, valuation_methods, sales_anchors,
-      sales_result, extracted_metrics, custom_fields, template_id,
+      sales_result, valuation_conclusion, extracted_metrics, custom_fields, template_id,
       report_content, status, created_by, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   );
 
   let count = 0;
@@ -160,6 +160,7 @@ function migrateProjects() {
           jsonArr(p.valuationMethods),
           jsonStr(p.salesAnchors),
           jsonStr(p.salesResult),
+          jsonStr(p.valuationConclusion),
           jsonStr(p.extractedMetrics),
           jsonArr(p.customFields),
           p.templateId ?? null,
