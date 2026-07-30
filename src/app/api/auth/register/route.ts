@@ -5,12 +5,12 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
-import { validateUsername, validatePassword } from '@/lib/auth/validators';
-import { findUserByUsername, createUser } from '@/lib/auth/store';
+import { validateDisplayName, validateUsername, validatePassword } from '@/lib/auth/validators';
+import { createUserForInstitution, findUserByUsername } from '@/lib/auth/store';
 import { hashPassword } from '@/lib/auth/password';
 import { createUserSession } from '@/lib/auth/session';
-import { ensureTenantExists } from '@/lib/repositories/tenant-repo';
 import { checkRateLimit } from '@/lib/auth/rate-limiter';
+import { validateInstitutionName } from '@/lib/institution-name';
 
 /** 从请求中提取客户端 IP */
 function getClientIp(request: NextRequest): string {
@@ -39,7 +39,17 @@ export async function POST(request: NextRequest) {
         }
 
         const body = await request.json();
-        const { username, password } = body;
+        const { username, password, displayName, institutionName } = body;
+
+        const institutionResult = validateInstitutionName(institutionName);
+        if (!institutionResult.valid) {
+            return NextResponse.json({ error: institutionResult.error }, { status: 400 });
+        }
+
+        const displayNameResult = validateDisplayName(displayName);
+        if (!displayNameResult.valid) {
+            return NextResponse.json({ error: displayNameResult.error }, { status: 400 });
+        }
 
         // 验证用户名
         const usernameResult = validateUsername(username);
@@ -63,24 +73,15 @@ export async function POST(request: NextRequest) {
         // 创建用户
         const passwordHash = await hashPassword(password);
         const userId = uuidv4();
-        const tenantId = `tenant_${uuidv4().slice(0, 8)}`;
-        const role = normalized === 'admin' ? 'admin' : 'valuer';
-
-        // 先确保租户记录存在（users.tenant_id 外键引用 tenants.id，
-        // 必须先插入 tenants 才能插入 users，否则 FOREIGN KEY constraint failed）
-        ensureTenantExists(tenantId, `${normalized}的租户`);
-
-        createUser({
+        const user = createUserForInstitution({
             id: userId,
             username: normalized,
+            displayName: displayName.trim(),
             passwordHash,
-            role: role as any,
-            tenantId,
+            tenantId: `tenant_${uuidv4().slice(0, 8)}`,
+            institutionName: institutionResult.displayName,
             createdAt: new Date().toISOString(),
         });
-
-        // 确保租户记录存在（幂等，上方已创建）
-        ensureTenantExists(tenantId, `${normalized}的租户`);
 
         // 创建会话
         await createUserSession(userId);
@@ -88,6 +89,9 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
             userId,
             username: normalized,
+            displayName: user.displayName,
+            role: user.role,
+            tenantId: user.tenantId,
             message: '注册成功',
         });
     } catch (error) {

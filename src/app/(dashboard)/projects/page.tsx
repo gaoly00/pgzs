@@ -29,36 +29,11 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { apiGet } from "@/lib/api-client"
-import { PROJECT_PHASES, type Project, type ProjectPhase } from "@/types"
-
-// ── 阶段 → Badge 映射 ──
-const PHASE_LABEL: Record<string, string> = {
-  draft: "草稿",
-  "data-entry": "数据录入",
-  "pending-review": "待审核",
-  completed: "已完成",
-  archived: "已归档",
-}
-
-const PHASE_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-  draft: "secondary",
-  "data-entry": "default",
-  "pending-review": "destructive",
-  completed: "outline",
-  archived: "secondary",
-}
-
-// ── 阶段 → 进度百分比 ──
-function phaseProgress(phase: string): number {
-  const map: Record<string, number> = {
-    draft: 10,
-    "data-entry": 35,
-    "pending-review": 75,
-    completed: 100,
-    archived: 100,
-  }
-  return map[phase] ?? 10
-}
+import {
+  PROJECT_LIST_STAGE_CONFIG,
+  resolveProjectListStage,
+} from "@/lib/project-list-stage"
+import type { Project } from "@/types"
 
 // ── 格式化日期 ──
 function fmtDate(iso: string): string {
@@ -70,9 +45,11 @@ function fmtDate(iso: string): string {
 // ── 统计卡片 ──
 function MetricCards({ projects }: { projects: Project[] }) {
   const activeCount = projects.filter(
-    (p) => p.status?.phase && !["completed", "archived"].includes(p.status.phase)
+    (p) => !["issued", "completed", "archived"].includes(resolveProjectListStage(p))
   ).length
-  const reviewCount = projects.filter((p) => p.status?.phase === "pending-review").length
+  const reviewCount = projects.filter((p) =>
+    ["review_pending", "final_pending", "pending-review"].includes(resolveProjectListStage(p)),
+  ).length
 
   // 汇总评估总值
   const totalValue = projects.reduce((sum, p) => {
@@ -234,8 +211,8 @@ function RecentProjectsTable({ projects }: { projects: Project[] }) {
               </thead>
               <tbody>
                 {recent.map((p) => {
-                  const phase = p.status?.phase || "draft"
-                  const progress = phaseProgress(phase)
+                  const phase = resolveProjectListStage(p)
+                  const phaseConfig = PROJECT_LIST_STAGE_CONFIG[phase]
                   return (
                     <tr
                       key={p.id}
@@ -256,15 +233,15 @@ function RecentProjectsTable({ projects }: { projects: Project[] }) {
                         {p.basicInfo?.valuationPurpose || "—"}
                       </td>
                       <td className="px-5 py-3.5">
-                        <Badge variant={PHASE_VARIANT[phase] ?? "secondary"}>
-                          {PHASE_LABEL[phase] ?? phase}
+                        <Badge variant={phaseConfig.badgeVariant}>
+                          {phaseConfig.label}
                         </Badge>
                       </td>
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-2">
-                          <Progress value={progress} className="h-1.5 w-20" />
+                          <Progress value={phaseConfig.progress} className="h-1.5 w-20" />
                           <span className="w-9 text-xs tabular-nums text-muted-foreground">
-                            {progress}%
+                            {phaseConfig.progress}%
                           </span>
                         </div>
                       </td>

@@ -32,6 +32,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }
+      toastOptions={{
+        classNames: {
+          description: "!text-current",
+          loading: "!border-info/30 !bg-info-soft !text-info",
+        },
+      }}
       {...props}
     />
   )

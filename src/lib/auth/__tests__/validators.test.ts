@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { validateUsername, validatePassword } from '../validators';
+import { describe, it, expect } from 'vitest';
+import { validateDisplayName, validateUsername, validatePassword } from '../validators';
 
 describe('Auth Validators', () => {
   describe('validateUsername', () => {
@@ -46,6 +46,27 @@ describe('Auth Validators', () => {
 
     it('should reject empty passwords', () => {
       expect(validatePassword('').valid).toBe(false);
+    });
+  });
+
+  describe('validateDisplayName', () => {
+    it('accepts supported names after trimming', () => {
+      expect(validateDisplayName(' 张三 ').valid).toBe(true);
+      expect(validateDisplayName('John Smith').valid).toBe(true);
+      expect(validateDisplayName('阿卜杜拉·买买提').valid).toBe(true);
+      expect(validateDisplayName('Anne-Marie.Smith 2').valid).toBe(true);
+    });
+
+    it('rejects missing, too short, too long, or unsupported names', () => {
+      expect(validateDisplayName(undefined)).toEqual({ valid: false, error: '姓名不能为空' });
+      expect(validateDisplayName('   ').valid).toBe(false);
+      expect(validateDisplayName('张').valid).toBe(false);
+      expect(validateDisplayName('a'.repeat(31)).valid).toBe(false);
+      expect(validateDisplayName('张三_测试').valid).toBe(false);
+      expect(validateDisplayName('John@Smith')).toEqual({
+        valid: false,
+        error: '姓名仅允许中文、英文字母、数字、空格、间隔点和连字符',
+      });
     });
   });
 });

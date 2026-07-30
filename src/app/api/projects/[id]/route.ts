@@ -8,11 +8,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/auth/with-auth';
 import {
-    getProject,
+    getProjectForReadAccess,
     updateProject,
-    deleteProject,
+    deleteTenantProject,
 } from '@/lib/repositories/project-repo';
 import { writeAuditLog, AuditAction } from '@/lib/audit-logger';
+import { removeProjectDocumentFiles } from '@/lib/project-document-files';
+import { logger } from '@/lib/logger';
 
 /** GET — 获取项目详情 */
 export const GET = withAuth(async (
@@ -21,7 +23,12 @@ export const GET = withAuth(async (
     { params }: { params: Promise<{ id: string }> }
 ) => {
     const { id: projectId } = await params;
-    const project = getProject(session.tenantId, projectId, session.userId);
+    const project = getProjectForReadAccess(
+        session.tenantId,
+        projectId,
+        session.userId,
+        session.role,
+    );
 
     if (!project) {
         return NextResponse.json({ error: '项目不存在' }, { status: 404 });
@@ -42,10 +49,7 @@ export const PATCH = withAuth(async (
     // 安全字段白名单（不允许修改 id/tenantId/createdAt/createdBy）
     const allowedFields = [
         'name', 'projectNumber', 'projectType', 'valuationDate',
-        'propertyType', 'gfa', 'address', 'valuationMethods',
-        'salesAnchors', 'salesResult', 'valuationConclusion', 'extractedMetrics',
-        'customFields', 'templateId', 'reportContent', 'status',
-        'basicInfo',
+        'propertyType', 'gfa', 'address', 'basicInfo',
     ];
 
     const patch: Record<string, any> = {};
@@ -80,13 +84,26 @@ export const DELETE = withAuth(async (
     { params }: { params: Promise<{ id: string }> }
 ) => {
     const { id: projectId } = await params;
-    const success = deleteProject(session.tenantId, projectId, session.userId);
+    const success = deleteTenantProject(session.tenantId, projectId);
 
     if (!success) {
         return NextResponse.json({ error: '项目不存在' }, { status: 404 });
     }
 
     // 审计日志
+    try {
+        removeProjectDocumentFiles(session.tenantId, projectId);
+    } catch (error) {
+        logger.error('Project database record deleted but document cleanup failed', error instanceof Error ? error : undefined, {
+            tenantId: session.tenantId,
+            projectId,
+        });
+        return NextResponse.json({
+            error: '项目记录已删除，但文档文件清理失败',
+            deleted: true,
+        }, { status: 500 });
+    }
+
     writeAuditLog({
         action: AuditAction.PROJECT_DELETE,
         userId: session.userId,

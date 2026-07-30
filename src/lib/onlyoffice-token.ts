@@ -8,13 +8,17 @@ function getSecret(): string {
   return secret;
 }
 
-export function createOnlyOfficeToken(projectId: string): string {
-  return createHmac('sha256', getSecret()).update(projectId).digest('hex');
+function tokenPayload(projectId: string, scope?: string): string {
+  return scope ? `${projectId}:${scope}` : projectId;
 }
 
-export function verifyOnlyOfficeToken(projectId: string, token: string | null): boolean {
+export function createOnlyOfficeToken(projectId: string, scope?: string): string {
+  return createHmac('sha256', getSecret()).update(tokenPayload(projectId, scope)).digest('hex');
+}
+
+export function verifyOnlyOfficeToken(projectId: string, token: string | null, scope?: string): boolean {
   if (!token) return false;
-  const expected = createOnlyOfficeToken(projectId);
+  const expected = createOnlyOfficeToken(projectId, scope);
   const actualBuffer = Buffer.from(token, 'hex');
   const expectedBuffer = Buffer.from(expected, 'hex');
   if (actualBuffer.length !== expectedBuffer.length) return false;

@@ -1,270 +1,265 @@
-# SmartVal Remediation Plan
+# SmartVal 内部分享 PPT
 
-## Goal
-
-Bring SmartVal to a stable, buildable, testable, and maintainable baseline before major new feature work.
-
-## Operating Rules
-
-- Keep changes small and reviewable.
-- Do not revert unrelated user work.
-- Verify every phase before marking it done.
-- Record remaining risk instead of hiding it.
-
-## Phase 0 - Baseline And Backup
-
-- [x] Confirm current branch and dirty worktree.
-- [x] Record baseline failing checks.
-- [x] Create a GitHub backup before editing.
-- [x] Create a separate working branch for fixes.
-
-## Phase 1 - Restore Build And Test Gate
-
-- [x] Fix production build failure in `MarketApproachConsole.tsx`.
-- [x] Convert `report-tables.test.ts` into real Vitest tests.
-- [x] Fix test database fixture isolation.
-- [x] Verify `npm.cmd test -- --run`.
-- [x] Verify `npm.cmd run build`.
-
-## Phase 2 - Stabilize Lint Gate
-
-- [x] Separate blocking lint errors from migration warnings.
-- [x] Keep correctness rules blocking.
-- [x] Downgrade gradual migration debt to warnings:
-  - [x] broad `any` typing
-  - [x] CommonJS usage in scripts/runtime compatibility code
-  - [x] React Compiler migration suggestions
-  - [x] unescaped text and design-token migration warnings
-- [x] Fix the conditional hook call in project layout.
-- [x] Verify `npm.cmd run lint`.
-
-## Phase 3 - Data Integrity And Authorization Hardening
-
-- [x] Audit API routes for auth coverage.
-- [x] Add project ownership checks to project audit-log route.
-- [x] Add project ownership check to market report generation route.
-- [x] Add project ownership check to snapshot export route.
-- [x] Make project deletion transactional.
-- [x] Delete related `sheets` and project `snapshots` when a project is deleted.
-- [x] Add repository test coverage for related data cleanup.
-- [x] Verify `npm.cmd test -- --run`.
-- [x] Verify `npm.cmd run build`.
-
-## Phase 4 - State Management Cleanup
-
-- [x] Treat server data as the source of truth for projects.
-- [x] Keep Zustand as local cache/UI state.
-- [x] Patch project-level updates back to the API from store actions:
-  - [x] basic project fields
-  - [x] valuation methods
-  - [x] sheet anchors
-  - [x] custom fields
-  - [x] extracted metrics
-  - [x] conclusion data
-  - [x] basic info
-  - [x] report content
-  - [x] report generation status
-  - [x] template selection
-- [x] Log server sync failures without dropping local state.
-- [x] Verify `npm.cmd test -- --run`.
-- [x] Verify `npm.cmd run build`.
-
-## Phase 5 - Documentation Refresh
-
-- [x] Replace default README with project-specific documentation.
-- [x] Document architecture overview.
-- [x] Document data model.
-- [x] Document auth/session model.
-- [x] Document main workflows.
-- [x] Document environment variables.
-- [x] Document development commands.
-- [x] Document verification checklist.
-- [x] Add current technical debt list.
-- [x] Mark stale audit material from README.
-
-## Phase 6 - Product Polish And Follow-Up
-
-- [x] Defer large product/UI polish until engineering gates are stable.
-- [x] Capture remaining follow-up work below.
-
-## Phase 7 - Incremental Hardening
-
-- [x] Migrate Next.js `middleware.ts` to the `proxy.ts` convention.
-- [x] Clean unreadable auth-proxy comments while preserving behavior.
-- [x] Add tenant metadata to `word_templates`.
-- [x] Scope Word template list, detail, delete, migration, and market-report usage by tenant.
-- [x] Preserve legacy templates with `tenant_id IS NULL` during migration.
-- [x] Restore real metadata deletion in the Word template delete route.
-- [x] Add schema tests for Word template tenant filtering.
-- [x] Verify `npm.cmd test -- --run`.
-- [x] Verify `npm.cmd run lint -- --quiet`.
-- [x] Verify `npm.cmd run build`.
-
-## Phase 8 - Sales Comparison Result Data Flow
-
-- [x] Identify the real sales comparison final unit price source.
-- [x] Persist the saved sales comparison result into the project data model.
-- [x] Update the conclusion page to read the persisted project result first.
-- [x] Preserve the old localStorage result as a fallback for legacy data.
-- [x] Verify test suite.
-- [x] Verify lint and production build.
-
-## Phase 9 - Report Data Source Unification
-
-- [x] Create `buildReportData(project)` as the single report data entry point.
-- [x] Expose both flat placeholder data and structured report data.
-- [x] Keep `collectProjectData` as a compatibility layer over `buildReportData`.
-- [x] Connect the report data source panel to the unified report data builder.
-- [x] Create export snapshots with the current report data payload.
-- [x] Keep complex Word table generation out of this phase.
-- [x] Add focused tests for report data construction.
-- [x] Verify lint, tests, and production build.
-
-## Phase 10 - Valuation Conclusion Persistence And Report Flow
-
-- [x] Add a persisted `valuationConclusion` project field.
-- [x] Persist method weights and final valuation result outside `salesResult`.
-- [x] Initialize conclusion weights from saved project data before falling back to defaults.
-- [x] Validate active method weights with floating-point tolerance before saving.
-- [x] Use arithmetic average for unsaved default equal-weight calculation.
-- [x] Use strict percentage weighted calculation for manually saved weights.
-- [x] Reorder final result cards to total value, unit price, building area.
-- [x] Feed final valuation conclusion into `buildReportData(project)`.
-- [x] Remove final conclusion reads from legacy localStorage report data paths.
-- [x] Verify lint, tests, and production build.
-
-## Remaining Follow-Up Work
-
-- Decide whether legacy `tenant_id IS NULL` Word templates should remain globally visible or be reassigned per tenant.
-- Reduce lint warnings gradually, especially design-token color warnings.
-- Replace broad `any` types in shared repositories and API boundaries.
-- Add route-level tests for snapshot export and project audit-log authorization.
-- Add a retry queue or visible failure state for failed optimistic project syncs.
-- Clean up legacy valuation fields after compatibility requirements are clear.
-
-## Phase 11 - Remove ONLYOFFICE Cursor Insert Feature
-
-- [x] Remove cursor insertion controls from the report data source panel.
-- [x] Remove report-page insert handlers, plugin status, and connector diagnostics.
-- [x] Remove the ONLYOFFICE insert plugin routes and server-backed insert queue.
-- [x] Remove ONLYOFFICE insert plugin autostart config.
-- [x] Verify lint and production build.
-
-## Phase 12 - Archive Current ONLYOFFICE Direction
-
-- [x] Review current dirty worktree and confirm the archive scope matches the ONLYOFFICE DOCX transition direction.
-- [x] Create an archive snapshot commit for the current direction.
-- [x] Create a dedicated archive branch from that snapshot.
-- [x] Push the archive branch to GitHub.
-- [x] Record the archive branch and tag in Review.
+- [x] 确定分享叙事与页数
+- [x] 生成 PPTX 初稿
+- [x] 渲染检查所有页面
+- [x] 修正排版问题并输出最终文件
 
 ## Review
 
-### Phase 0
+- 已生成 12 页《SmartVal 内部原型分享与共创讨论》PPTX。
+- 已用临时英文文件名完成最终渲染并查看缩略图，未发现空白页或明显排版重叠。
 
-- Backup branch created and pushed: `codex-use-before-backup` equivalent remote branch `codex使用前备份`.
-- Backup commit: `9d99026`.
-- Working branch: `codex/phase1-build-test-fix`.
+## Phase 51 - Assigned Review And Final-Review Tasks
 
-### Phase 1
+- [x] Submitting for review requires selecting one eligible reviewer from the same institution.
+- [x] Submitting for final review requires selecting one eligible final reviewer from the same institution.
+- [x] Each submission package records its assignee, assigner, and assignment time.
+- [x] Reviewers and final reviewers have a visible task inbox containing their assigned pending projects.
+- [x] Only the assigned person can approve or return that submission; institution administrators retain oversight without silently becoming the assignee.
+- [x] The operator can see who currently holds the review task and when it was submitted.
+- [x] Existing pending submissions without an assignee can be explicitly assigned without recreating the project or losing the frozen submission package.
+- [x] Tenant isolation, role eligibility, self-approval protection, immutable submission files, and audit history remain enforced.
+- [x] Add repository, API, workflow, and UI regression coverage, then verify the full suite and browser role flows.
 
-- Fixed dynamic select option typing in `MarketApproachConsole.tsx`.
-- Converted report table smoke output into real tests.
-- Added tenant/user fixtures to repository tests.
-- Verification passed:
-  - `npm.cmd test -- --run`
-  - `npm.cmd run build`
+### Review
 
-### Phase 2
+- Review and final-review submissions now require one explicitly selected eligible person from the same institution.
+- The selected person is stored on the immutable submission record; only that person can add review issues, approve, or return it.
+- Reviewers and managers now have an `审核任务` inbox; administrators see all pending tasks for oversight and reassignment.
+- The existing unassigned pending review for project `1` remains intact and can be assigned by its original submitter without recreating the project or submission package.
+- Existing databases migrate assignment columns before creating the assignment lookup index.
+- Verification passed: 38 test files / 182 tests, TypeScript, UTF-8/lint, production build, local database migration, and browser smoke test.
 
-- Lint now exits successfully.
-- Remaining lint debt is intentionally warning-level.
-- Verification passed:
-  - `npm.cmd run lint`
-  - `npm.cmd test -- --run`
-  - `npm.cmd run build`
+## Phase 52 - Submitted Version Download
 
-### Phase 3
+- [x] Add one download action to each immutable submission version card.
+- [x] Download the exact frozen Excel and Word files as one ZIP archive.
+- [x] Re-check tenant/project access and package integrity before returning files.
+- [x] Run focused tests, lint, TypeScript, and production build.
 
-- Project deletion now clears related sheets and snapshots in a transaction.
-- Snapshot export, market report generation, and project audit logs now verify project ownership.
-- Verification passed:
-  - `npm.cmd test -- --run`
-  - `npm.cmd run build`
+### Review
 
-### Phase 4
+- Each immutable submission card now has one `下载本版文件` action.
+- The archive contains only that submission's frozen `calculation.xlsx` and `report.docx`.
+- Download reuses workflow read authorization, rejects unrelated valuers, and verifies all package hashes before reading files.
+- Verification passed: 39 test files / 186 tests, encoding/lint, TypeScript, production build, and local HTTP 200.
 
-- Project-level Zustand actions now patch server state.
-- Failed syncs are logged and local state is retained.
-- Verification passed:
-  - `npm.cmd test -- --run`
-  - `npm.cmd run build`
+## Phase 53 - Review And Final-Review Office Revision Chain
 
-### Phase 5
+- [x] Keep every submitted Excel/Word package immutable during review and final review.
+- [x] Create isolated Excel and Word review working copies for the assigned reviewer.
+- [x] Enable Word revision/comment editing and normal spreadsheet editing only in those review copies.
+- [x] Prevent approval when either review copy differs from the submitted package.
+- [x] On return, freeze both reviewed files as an immutable review-return version linked to the source submission.
+- [x] Adopt the frozen review-return files as the operator's next working copies without accepting Word revisions automatically.
+- [x] Expose the review-return version in workflow history and support downloading its exact Excel and Word files.
+- [x] Apply the same rules to review and final review, including assignee and tenant isolation.
+- [x] Add storage, repository, API, permission, integration, and UI regression coverage.
+- [x] Verify focused tests, full tests, lint, TypeScript, and production build.
+- [ ] Complete an authenticated browser role-flow check after a user signs in through the local CAPTCHA.
 
-- README now describes the real project instead of the default Next.js starter.
-- README documents current technical debt and verification commands.
+### Review
 
-### Phase 7
+- Submitted packages remain immutable. Assigned reviewers edit isolated Word and Excel copies keyed by submission and document type.
+- Word opens with tracked changes and markup; Excel opens in edit mode. Any review-copy change blocks approval and requires return.
+- Returning force-saves both editors, freezes a linked review-return artifact, atomically records the workflow change, and adopts both files as the operator's new working copies.
+- Operators receive Word review permission only in review-returned/final-returned states so they can accept or reject revisions.
+- Review-return versions are integrity-checked, shown in workflow history, and downloadable as exact Word/Excel ZIP archives.
+- Verification passed: 42 test files / 200 tests, encoding/lint (warnings only), TypeScript, diff check, and production build.
+- Browser reached the local login page successfully; authenticated role-flow verification remains pending because login requires a user-entered CAPTCHA.
 
-- Next.js proxy convention replaces the deprecated middleware file.
-- Word templates are tenant-scoped for new uploads and tenant-filtered for reads/deletes/report generation.
-- Legacy null-tenant templates remain visible until a product decision is made.
-- Verification passed:
-  - `npm.cmd test -- --run` (9 files, 85 tests)
-  - `npm.cmd run lint -- --quiet`
-  - `npm.cmd test -- --run` (9 files, 84 tests)
-  - `npm.cmd run build`
+## Phase 54 - Clear Names Inside Workflow Downloads
 
-### Phase 8
+- [x] Include project name, version number, review stage, and submission/return status in ZIP entry names.
+- [x] Give the Word and Excel files explicit Chinese document-type names.
+- [x] Verify focused tests, TypeScript, lint, and production build.
 
-- Sales comparison final unit price source is `finalUnitPrice` in `MarketApproachConsole`.
-- Saving sales comparison now writes the computed method result to `project.salesResult`.
-- Conclusion dashboard reads persisted `project.salesResult` for sales comparison before falling back to legacy localStorage.
-- Verification passed:
-  - `npm.cmd run lint -- --quiet`
-  - `npm.cmd run build`
+### Review
 
-### Phase 9
+- Submission archives now use names such as `项目名称-第1版-复审-提交-估价报告.docx` and the corresponding `测算表.xlsx`.
+- Review-return archives use the same convention with `复审-退回` or `终审-退回` so extracted files remain identifiable on their own.
+- Verification passed: 2 focused test files / 7 tests, TypeScript, encoding, lint (warnings only), and production build.
 
-- Added `buildReportData(project)` as the unified report data source.
-- Report data now exposes both flat placeholder values and structured method data.
-- `collectProjectData` now delegates to the unified report data builder for compatibility.
-- The report data source panel now reads unified report data, with legacy localStorage data isolated behind a helper.
-- Export snapshots now receive the current report data payload instead of an empty request body.
-- Snapshot metrics keep structured report data under an internal key while export tables hide internal/object values.
-- Verification passed:
-  - `npm.cmd run lint -- --quiet`
-  - `npm.cmd test -- --run` (10 files, 88 tests)
-  - `npm.cmd run build`
+## Phase 55 - Full-Page Review Editors
 
-### Phase 10
+- [x] Route assigned reviewers/final reviewers from `综合测算` to the active Excel review copy.
+- [x] Route assigned reviewers/final reviewers from `估价报告` to the active Word review copy with revisions and comments.
+- [x] Remove the embedded ONLYOFFICE editor from `审核版本` and replace it with explicit document-entry actions.
+- [x] Preserve the operator's existing calculation/report behavior and immutable submitted files.
+- [x] Add focused regression coverage and verify TypeScript, encoding, lint, and production build.
 
-- Added `valuationConclusion` to shared project types, SQLite schema, repository mapping, project API patch allowlist, and project creation defaults.
-- Conclusion weights now initialize from `project.valuationConclusion.methodWeights`; defaults are generated only when no saved weights exist.
-- Saving conclusion validates active method weights with `Math.abs(totalWeight - 100) < 0.01`.
-- Unsaved default equal-weight mode calculates by arithmetic average instead of rounded display percentages.
-- Manual/saved weights calculate final unit price by percentage weighting.
-- Final conclusion is persisted to `project.valuationConclusion` and read by `buildReportData(project)`.
-- Legacy `smartval:conclusion` localStorage reads were removed from report data paths.
-- Verification passed:
-  - `npm.cmd run lint -- --quiet`
-  - `npm.cmd test -- --run` (10 files, 90 tests)
-  - `npm.cmd run build`
+### Review
 
-### Phase 11
+- Assigned reviewers now open the Excel review copy from `综合测算` and the Word review copy from `估价报告`; both editors use the full project workspace.
+- Assigned final-review managers follow the same routing rule, while unrelated users and completed workflow states remain on the normal project files.
+- `审核版本` keeps actions, issues, history, immutable packages, and review-copy status, but replaces the embedded editor with explicit Excel/Word entry actions.
+- The calculation/report information sidebars and project-file download controls stay hidden while reviewing so the Office editor receives the full available width.
+- Verification passed: 43 test files / 203 tests, TypeScript, encoding, lint (0 errors, existing warnings only), and production build.
+- Local browser reached the login page; authenticated role-flow verification remains manual because login requires a user-entered CAPTCHA.
 
-- The report cursor-insert feature was removed for now.
-- The report data source panel now only exposes copy-placeholder behavior.
-- ONLYOFFICE no longer autostarts the SmartVal insert plugin.
-- Insert command API routes, plugin routes, static plugin assets, and the insert command store were removed.
-- Verification passed:
-  - `npm.cmd run lint`
-  - `npm.cmd run build`
-  - `npm.cmd run lint -- --quiet`
+## Phase 56 - Remove Duplicate Review Document Entries
 
-### Phase 12
+- [x] Remove the duplicate Excel/Word review-copy entry card from `审核版本`.
+- [x] Move the full-page review-copy guidance into the `当前流程` description.
+- [x] Verify TypeScript, encoding, focused lint, and production build.
 
-- Archived the current ONLYOFFICE DOCX transition direction before switching to a new development path.
-- Archive branch: `codex/archive-onlyoffice-docx-transition-2026-07-16`.
-- Archive tag: `archive-onlyoffice-docx-transition-2026-07-16`.
+### Review
+
+- The duplicate `审核工作副本` card, status rows, refresh action, and Excel/Word navigation buttons were removed.
+- Assigned reviewers now see the full-page review guidance directly below the current-flow fingerprint notice.
+- Verification passed: TypeScript, encoding, focused lint (0 errors, existing warnings only), and production build.
+
+## Phase 57 - Optional Review Return Notes
+
+- [x] Remove the mandatory return/invalidation note check from the review UI.
+- [x] Allow the workflow API to return a reviewed Word/Excel copy without a text note or structured issue.
+- [x] Hide the generic workflow note during review decisions so it does not duplicate the review-issue panel.
+- [x] Keep submission/issuance/invalidation notes available as optional context with action-specific wording.
+- [x] Add regression coverage and verify TypeScript, encoding, lint, tests, and production build.
+
+### Review
+
+- Reviewers can now return modified Word/Excel review copies without entering a separate text reason or creating a structured issue.
+- The generic workflow note is hidden while approving or returning; the right-side review-issue panel remains available only for optional supplemental items.
+- Submission, issuance, and invalidation notes remain optional and use action-specific placeholders.
+- Verification passed: focused regression test, 43 test files / 203 tests, TypeScript, encoding, focused lint (0 errors, existing warnings only), and production build.
+
+## Phase 58 - Single Review Note Flow
+
+- [x] Restore the optional note field in the left current-flow card for review and final-review decisions.
+- [x] Remove the right-side review-issue card and its duplicate input workflow.
+- [x] Store a written return note only on the workflow event and show it in process history.
+- [x] Ensure legacy structured review issues no longer invisibly block approval after their UI is removed.
+- [x] Verify focused tests, full tests, TypeScript, encoding, lint, and production build.
+
+### Review
+
+- Review and final-review decisions now use one optional `审核说明` field directly above the action buttons in the current-flow card.
+- The duplicate right-side review-issue card and its create/resolve controls were removed.
+- A written note remains attached to the workflow event and is displayed in process history; an empty note is accepted.
+- Legacy structured issue rows remain stored for compatibility but no longer create an invisible approval blocker.
+- Verification passed: focused workflow test, 43 test files / 203 tests, TypeScript, encoding, focused lint (0 errors, existing warnings only), and production build.
+- Authenticated visual browser verification could not run because the in-app browser could not attach to the local tab.
+
+## Phase 59 - Project List Workflow Status
+
+- [x] Add an owner-scoped workflow summary for each project returned by the project-list API.
+- [x] Distinguish initial draft work from a project whose review has already passed.
+- [x] Replace legacy list-stage labels, filters, badges, progress, and dashboard counts with workflow-backed stages.
+- [x] Preserve legacy project-phase fallback for projects without a workflow binding.
+- [x] Add focused repository and stage-mapping tests.
+- [x] Verify focused tests, full tests, TypeScript, encoding, lint, production build, and the local list response.
+
+### Review
+
+- Project-list API responses now include each owner-visible project's workflow state plus whether a review-approved submission exists.
+- Both the dashboard list and full project list derive labels, filters, badge variants, progress, and review counts from one shared workflow-stage mapping.
+- `working` without an approved review remains `草稿`; `working` with an approved review is displayed as `复审通过` instead of falling back to the legacy draft phase.
+- Pending, returned, approved, issued, and invalidated review/final-review states now have distinct business labels.
+- Projects without a workflow binding continue to use their legacy phase.
+- The current local project named `1` was confirmed as `working` with one approved review submission, matching the repaired `复审通过` case.
+- Verification passed: 3 focused files / 13 tests, full 45 files / 208 tests, TypeScript, encoding, focused lint (0 errors, existing warnings only), production build, restarted dev server, and HTTP 200 for the local project-list route.
+- Authenticated visual verification remains manual because the in-app browser session reached the login page and the CAPTCHA was not touched.
+
+## Phase 60 - Reviewer To Final-Reviewer Handoff
+
+- [x] Require the assigned reviewer to choose the final reviewer when approving the first review.
+- [x] Approve the review and create the immutable final-review submission in one database transaction.
+- [x] Move the workflow directly from pending review to pending final review without an operator resubmission.
+- [x] Keep final-review returns routed to the operator, who can edit and resubmit to final review.
+- [x] Remove the operator's first-time final submission action and preserve a reviewer-only recovery path for already-approved review projects.
+- [x] Allow the assigned reviewer to load eligible final reviewers without broadening project access.
+- [x] Add domain, repository, API, permission, and UI behavior regression coverage.
+- [x] Verify focused tests, full tests, TypeScript, encoding, lint, production build, and restarted local runtime.
+
+### Review
+
+- The assigned reviewer now chooses a final reviewer while approving the first review; one confirmation both approves the review and submits its unchanged frozen files to final review.
+- Review approval and final-review submission creation run in one database transaction, and the new final-review package is independently immutable and hash-verifiable.
+- The workflow moves directly from `review_pending` to `final_pending`; the operator no longer sees or owns the first `submit_final` handoff.
+- A final-review return still moves to `final_returned`, where the operator can edit the adopted Word/Excel files and resubmit to the previously selected final reviewer.
+- Existing projects already left in `working` after review approval keep a reviewer-only recovery action; the operator is explicitly denied by the API.
+- Assigned reviewers can load the institution's eligible final reviewers without receiving general project-operation permission.
+- Verification passed: 6 focused files / 24 tests, full 45 files / 211 tests, TypeScript, encoding, focused lint (0 errors, 4 existing warnings), production build, restarted dev server, and HTTP 200 at `http://localhost:3000/login`.
+
+## Phase 61 - Chinese Workflow History
+
+- [x] Translate workflow event codes into clear Chinese labels.
+- [x] Translate both workflow states and submission statuses in event transitions.
+- [x] Keep unknown future event values from exposing internal English codes.
+- [x] Verify TypeScript, encoding, focused lint, production build, and restarted local runtime.
+
+### Review
+
+- Workflow history now displays Chinese event titles such as `生成提交版本`, `提交复审`, `审核版本已通过`, and `审核通过`.
+- Submission-status transitions such as `submitted -> approved` now display as `已提交 -> 已通过`, while workflow transitions continue to use labels such as `等待复审 -> 等待终审`.
+- Unknown future event types and state values use localized fallback labels instead of exposing internal English identifiers.
+- Verification passed: TypeScript, encoding, focused lint (0 errors, 4 existing warnings), production build, restarted dev server, and HTTP 200 at `http://localhost:3000/login`.
+
+## Phase 62 - Final-Return Resubmission Ownership
+
+- [x] Show the final-review resubmission action only to the project operator after a final return.
+- [x] Enforce the same project-owner restriction in the workflow action API.
+- [x] Preserve reviewer read access and the returned Word/Excel adoption flow.
+- [x] Add permission regression coverage and verify the affected workflow.
+
+### Review
+
+- The workflow response now identifies whether the signed-in user is the actual project owner, and the review page uses that ownership flag for final-return resubmission.
+- A final reviewer or institution manager can still read the returned workflow but no longer sees `提交终审` after returning it.
+- The workflow action API requires actual project ownership for `submit_final` from `final_returned`, so the restriction cannot be bypassed outside the UI.
+- Returned Word and Excel files continue to be adopted as the operator's editable project files, and the operator can resubmit them to final review.
+- Verification passed: 2 focused files / 13 tests, full 45 files / 212 tests, TypeScript, encoding, focused lint (0 errors, 4 existing warnings), production build, restarted dev server, and HTTP 200 at `http://localhost:3000/login`.
+
+## Phase 63 - Defer Formal Issuance
+
+- [x] Remove the formal-issuance action from the post-final-review UI.
+- [x] Treat final-review approval as the current visible end of the workflow.
+- [x] Preserve existing issued records and backend compatibility for later product decisions.
+- [x] Verify TypeScript, encoding, focused lint, production build, and restarted local runtime.
+
+### Review
+
+- The review page no longer creates or displays a `正式出具` action after final-review approval.
+- `终审通过` is now the visible completion state; the existing approval-integrity message and optional invalidation control remain unchanged.
+- Historical issued submissions, issued-state labels, downloads, and backend compatibility remain intact so formal issuance can be redesigned later without data loss.
+- Verification passed: explicit source check, TypeScript, encoding, focused lint (0 errors, 4 existing warnings), production build, restarted dev server, and HTTP 200 at `http://localhost:3000/login`.
+
+## Phase 64 - Operator Formal-Issuance Download
+
+- [x] Restore formal issuance for the actual project operator after final-review approval.
+- [x] Use the immutable final-approved Excel and Word as the only issuance source.
+- [x] Convert the frozen Word to PDF before changing the workflow state.
+- [x] Return one business-readable ZIP containing Excel, Word, and PDF.
+- [x] Mark the workflow issued only after conversion and package creation succeed.
+- [x] Add authorization, integrity, archive-content, PDF, and workflow regression coverage.
+- [x] Verify a real converted PDF visually, then run full tests, build, and restart the local runtime.
+
+### Review
+
+- Only the actual project operator sees and can execute formal issuance after final-review approval; reviewers and institution managers are rejected by the API.
+- The issued Excel and Word are read from the immutable final-approved package. The PDF is converted from that exact frozen Word through OnlyOffice before the workflow is allowed to move to `issued`.
+- A successful action downloads one business-readable ZIP containing the final-approved Excel, Word, and generated PDF. A conversion failure returns an error and leaves the workflow in `approved`.
+- Regression coverage verifies authorization, token-scoped frozen Word access, conversion failure rollback, ZIP names and bytes, immutable issuance provenance, and the final workflow transition.
+- Verification passed: 3 focused files / 7 tests, full 45 files / 213 tests, TypeScript, encoding, focused lint (0 errors, 3 existing warnings), production build, restarted dev server, and HTTP 200 at `http://localhost:3000/login`.
+- Real conversion passed against an existing immutable final-approved Word: PDF 1.7, 123 A4 pages, with page 1, page 2, page 50, and page 123 visually inspected for rendering, clipping, tables, images, and page numbering.
+
+## Phase 65 - User Display Names
+
+- [x] Add an optional persisted display name with username fallback for existing users.
+- [x] Require a real-name-style display name during public registration and administrator employee creation.
+- [x] Allow the signed-in user to update their display name from personal settings without changing the login username.
+- [x] Show `姓名（账号）` in review/final-review assignee choices and task-related user references.
+- [x] Preserve login validation, username uniqueness, tenant isolation, role permissions, and historical user IDs.
+- [x] Add database, API, form, settings, administration, and workflow regression coverage.
+- [x] Verify focused tests, full tests, TypeScript, encoding, lint, production build, and local runtime.
+
+### Review
+
+- Public registration and administrator employee creation now store a required display name separately from the unchanged login username.
+- Existing users remain compatible through a nullable database column and username fallback; changing a display name does not change login identity, tenant membership, role, ownership, or historical user IDs.
+- Personal settings show both fields and allow the signed-in user to update only their own display name.
+- Review/final-review assignee choices, assigned-task rows, submission actors, return reviewers, and workflow history display `姓名（账号）`; identical fallback values are shown once and missing historical users fall back to their stored IDs.
+- Focused verification passed: 10 files / 52 tests. Full verification passed: 46 files / 228 tests, TypeScript, encoding, lint with 0 errors (existing warnings only), and production build.
+- The development server was restarted at `http://localhost:3000`; desktop and 390px mobile registration layouts were visually checked with no horizontal overflow or browser console errors.

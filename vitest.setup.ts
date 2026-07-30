@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
-import { afterEach, beforeAll } from 'vitest';
+import { afterAll, afterEach, beforeAll } from 'vitest';
 import { cleanup } from '@testing-library/react';
-import { getDb } from './src/lib/db/index';
+import { closeDb, getDb } from './src/lib/db/index';
 
 // Cleanup after each test
 afterEach(() => {
@@ -29,4 +29,8 @@ beforeAll(() => {
     'valuer',
     new Date().toISOString()
   );
+});
+
+afterAll(() => {
+  closeDb();
 });

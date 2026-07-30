@@ -1,461 +1,482 @@
 'use client';
 
-/**
- * /admin/templates — 系统管理 / 模板管理
- * 仅 admin/manager 可上传，reviewer 只读
- */
-
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import { toast } from 'sonner';
-import { apiGet, apiPostForm, apiDelete } from '@/lib/api-client';
 import {
-    ArrowLeft,
-    Upload,
-    FileSpreadsheet,
-    FileText,
-    CheckCircle2,
-    XCircle,
-    Loader2,
-    AlertTriangle,
-    RefreshCw,
-    Trash2,
-    Shield,
-    Info,
+  AlertCircle,
+  ArrowLeft,
+  Ban,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Loader2,
+  PackagePlus,
+  RefreshCw,
+  Rocket,
+  Save,
+  Trash2,
+  Upload,
 } from 'lucide-react';
-import { RequireRole, useCurrentUser, type UserRole } from '@/components/auth/require-role';
+import { toast } from 'sonner';
 
-const WORD_TEMPLATE_TYPES = [
-    { key: 'market-value', label: '市场价值评估模板', description: '对应基础信息中的“市场价值评估”业务类型' },
-    { key: 'rent-evaluation', label: '租金评估模板', description: '对应基础信息中的“租金评估”业务类型' },
-    { key: 'land-value-added-tax', label: '土地增值税课税评估模板', description: '对应基础信息中的“土地增值税课税评估”业务类型' },
-] as const;
+import { RequireRole, useCurrentUser } from '@/components/auth/require-role';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm } from '@/lib/api-client';
+import { METHOD_LABELS, type MethodKey } from '@/lib/solution-contract';
+import type { SolutionVersion, VersionStatus } from '@/types/institution-workflow';
 
-// Excel 模板状态
-interface ExcelTemplateStatus {
-    exists: boolean;
-    size: number;
-    updatedAt: string | null;
+const VERSION_STATUS_LABEL: Record<VersionStatus, string> = {
+  draft: '草稿',
+  published: '已发布',
+  retired: '已停用',
+};
+
+interface MethodProfileInspection {
+  ok: boolean;
+  excelMethods: MethodKey[];
+  wordMethods: MethodKey[];
+  profiles: Array<{ id: string; label: string; selectedMethods: MethodKey[] }>;
+  issues: string[];
+  warnings?: string[];
+  wordProfileBlockCount?: number;
+  wordMethodValueTokenCount?: number;
 }
 
-// 权限检查：是否可以上传
-function canUpload(role: UserRole | undefined): boolean {
-    return role === 'admin' || role === 'manager';
+function formatSize(size?: number) {
+  if (!size) return '-';
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / 1024 / 1024).toFixed(2)} MB`;
 }
 
-function TemplateManagementContent() {
-    const { user } = useCurrentUser();
-    const userCanUpload = canUpload(user?.role);
+function businessMethodText(methods: MethodKey[]) {
+  return methods.length ? methods.map((method) => METHOD_LABELS[method]).join('、') : '未识别到估价方法';
+}
 
-    // ============================================================
-    // Excel 模板
-    // ============================================================
-    const [excelStatus, setExcelStatus] = useState<ExcelTemplateStatus | null>(null);
-    const [excelLoading, setExcelLoading] = useState(true);
-    const [excelUploading, setExcelUploading] = useState(false);
+function readableMethodIssue(issue: string) {
+  return issue
+    .replace(/^Excel：/, '测算母版：')
+    .replace(/^Word：/, '报告模板：')
+    .replace('Excel 与 Word 声明的估价方法不一致，请保持两边方法相同。', '测算母版和报告模板包含的方法不一致，请让两份模板的方法保持一致。')
+    .replace(/_SmartValMethods/g, '方法配置表')
+    .replace(/_SmartVal/g, '输出数据表');
+}
 
-    const fetchExcelStatus = useCallback(async () => {
-        setExcelLoading(true);
-        try {
-            const result = await apiGet<ExcelTemplateStatus>('/api/templates/sales-comp/status');
-            if (result.ok) {
-                setExcelStatus(result.data);
-            } else {
-                toast.error('无法获取 Excel 模板状态');
-            }
-        } catch {
-            toast.error('无法获取 Excel 模板状态');
-        } finally {
-            setExcelLoading(false);
-        }
-    }, []);
+function readableMethodWarning(warning: string) {
+  return readableMethodIssue(warning)
+    .replace('Word：', '报告模板：')
+    .replace('方法结论变量', '结论段变量');
+}
 
-    useEffect(() => {
-        fetchExcelStatus();
-    }, [fetchExcelStatus]);
+function SolutionManagement() {
+  const { user } = useCurrentUser();
+  const canEdit = user?.role === 'admin' || user?.role === 'manager';
+  const [solutions, setSolutions] = useState<SolutionVersion[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [methodInspection, setMethodInspection] = useState<MethodProfileInspection | null>(null);
+  const [methodInspectionLoading, setMethodInspectionLoading] = useState(false);
 
-    const handleExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (!userCanUpload) {
-            toast.error('权限不足：仅管理员可上传模板');
-            return;
-        }
-        const file = e.target.files?.[0];
-        if (!file) return;
+  const selected = useMemo(
+    () => solutions.find((solution) => solution.id === selectedId) ?? null,
+    [solutions, selectedId],
+  );
 
-        const ext = file.name.split('.').pop()?.toLowerCase();
-        if (ext !== 'xlsx' && ext !== 'xlsm') {
-            toast.error('仅支持 .xlsx 或 .xlsm 格式');
-            return;
-        }
-
-        setExcelUploading(true);
-        try {
-            const formData = new FormData();
-            formData.append('file', file);
-            const result = await apiPostForm<{ ok: boolean; error?: string }>('/api/templates/sales-comp/upload', formData);
-            if (result.ok && result.data.ok) {
-                toast.success('Excel 模板上传成功', {
-                    description: `文件: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`,
-                });
-                fetchExcelStatus();
-            } else {
-                toast.error('上传失败', { description: result.ok ? result.data.error : result.error });
-            }
-        } catch {
-            toast.error('网络错误');
-        } finally {
-            setExcelUploading(false);
-            e.target.value = '';
-        }
-    };
-
-    const handleDeleteExcel = useCallback(async () => {
-        if (!userCanUpload) {
-            toast.error('权限不足：仅管理员可删除模板');
-            return;
-        }
-        if (!confirm('确定要删除当前 Excel 工作簿模板吗？')) return;
-
-        try {
-            const result = await apiDelete<{ ok: boolean; message?: string; error?: string }>('/api/templates/sales-comp/status');
-            if (result.ok && result.data.ok) {
-                toast.success(result.data.message || 'Excel 模板已删除');
-                fetchExcelStatus();
-            } else {
-                toast.error(result.ok ? (result.data.error || '删除失败') : result.error);
-            }
-        } catch {
-            toast.error('网络错误');
-        }
-    }, [userCanUpload, fetchExcelStatus]);
-
-    // ============================================================
-    // Word 模板（通过服务端 API 管理）
-    // ============================================================
-    interface WordTemplateMeta {
-        id: string;
-        name: string;
-        fileName: string;
-        placeholders: string[];
-        fileSizeBytes: number;
-        uploadedAt: string;
-        updatedAt: string;
-        uploadedBy: string;
-        templateType: string;
+  const loadSolutions = useCallback(async (preferId?: string) => {
+    setLoading(true);
+    const result = await apiGet<{ solutions: SolutionVersion[] }>('/api/institution/solutions');
+    if (result.ok) {
+      setSolutions(result.data.solutions);
+      setSelectedId((current) => {
+        if (preferId && result.data.solutions.some((solution) => solution.id === preferId)) return preferId;
+        if (current && result.data.solutions.some((solution) => solution.id === current)) return current;
+        return result.data.solutions[0]?.id ?? null;
+      });
+    } else {
+      toast.error('加载机构方案失败', { description: result.error });
     }
+    setLoading(false);
+  }, []);
 
-    const [wordTemplates, setWordTemplates] = useState<WordTemplateMeta[]>([]);
-    const [wordLoading, setWordLoading] = useState(true);
-    const [wordUploading, setWordUploading] = useState(false);
+  useEffect(() => {
+    void loadSolutions();
+  }, [loadSolutions]);
 
-    const fetchWordTemplates = useCallback(async () => {
-        setWordLoading(true);
-        try {
-            const result = await apiGet<{ templates: WordTemplateMeta[] }>('/api/templates/word');
-            if (result.ok) {
-                setWordTemplates(result.data.templates || []);
-            }
-        } catch {
-            // 静默
-        } finally {
-            setWordLoading(false);
-        }
-    }, []);
+  useEffect(() => {
+    if (!selected) return;
+    setName(selected.name);
+    setDescription(selected.description ?? '');
+  }, [selected]);
 
-    useEffect(() => {
-        fetchWordTemplates();
-    }, [fetchWordTemplates]);
+  useEffect(() => {
+    if (!selected?.excel && !selected?.word) {
+      setMethodInspection(null);
+      return;
+    }
+    let cancelled = false;
+    setMethodInspectionLoading(true);
+    apiGet<MethodProfileInspection>(`/api/institution/solutions/${selected.id}/method-profiles`).then((result) => {
+      if (cancelled) return;
+      setMethodInspectionLoading(false);
+      if (result.ok) setMethodInspection(result.data);
+      else setMethodInspection({ ok: false, excelMethods: [], wordMethods: [], profiles: [], issues: [result.error] });
+    });
+    return () => { cancelled = true; };
+  }, [selected?.excel, selected?.id, selected?.word]);
 
-    const handleWordUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>, templateType: string) => {
-        if (!userCanUpload) {
-            toast.error('权限不足：仅管理员可上传模板');
-            return;
-        }
-        const file = e.target.files?.[0];
-        if (!file) return;
-        if (!file.name.endsWith('.docx')) {
-            toast.error('请上传 .docx 格式的 Word 文件');
-            return;
-        }
-        setWordUploading(true);
-        try {
-            const formData = new FormData();
-            formData.append('file', file);
-            formData.append('templateType', templateType);
-            const result = await apiPostForm<{ ok: boolean; template: WordTemplateMeta; error?: string }>('/api/templates/word', formData);
-            if (result.ok && result.data.ok) {
-                toast.success(`Word 模板「${result.data.template.name}」上传成功，发现 ${result.data.template.placeholders.length} 个占位符`);
-                fetchWordTemplates();
-            } else {
-                toast.error(result.ok ? (result.data.error || '上传失败') : result.error);
-            }
-        } catch (err) {
-            console.error('Word 模板上传失败:', err);
-            toast.error('模板上传失败，请确认文件格式正确');
-        } finally {
-            setWordUploading(false);
-            e.target.value = '';
-        }
-    }, [userCanUpload, fetchWordTemplates]);
+  const createDraft = async () => {
+    const draftName = window.prompt('请输入机构方案名称', '房地产估价通用方案');
+    if (!draftName?.trim()) return;
+    setBusy(true);
+    const result = await apiPost<{ solution: SolutionVersion }>('/api/institution/solutions', {
+      name: draftName.trim(),
+    });
+    setBusy(false);
+    if (!result.ok) return toast.error('创建方案草稿失败', { description: result.error });
+    toast.success('方案草稿已创建');
+    await loadSolutions(result.data.solution.id);
+  };
 
-    const handleDeleteWord = useCallback(async (templateId: string) => {
-        if (!userCanUpload) {
-            toast.error('权限不足：仅管理员可删除模板');
-            return;
-        }
-        try {
-            const result = await apiDelete<{ ok: boolean; message?: string; error?: string }>(`/api/templates/word/${templateId}`);
-            if (result.ok && result.data.ok) {
-                toast.success(result.data.message || 'Word 模板已删除');
-                fetchWordTemplates();
-            } else {
-                toast.error(result.ok ? (result.data.error || '删除失败') : result.error);
-            }
-        } catch {
-            toast.error('网络错误');
-        }
-    }, [userCanUpload, fetchWordTemplates]);
+  const createNextVersion = async () => {
+    if (!selected) return;
+    setBusy(true);
+    const result = await apiPost<{ solution: SolutionVersion }>('/api/institution/solutions', {
+      solutionKey: selected.solutionKey,
+      name: selected.name,
+      description: selected.description,
+    });
+    setBusy(false);
+    if (!result.ok) return toast.error('新建后续版本失败', { description: result.error });
+    toast.success('已创建同一方案的下一版草稿');
+    await loadSolutions(result.data.solution.id);
+  };
 
-    // 辅助格式化
-    const formatSize = (bytes: number) => {
-        if (bytes < 1024) return `${bytes} B`;
-        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-    };
-    const formatDate = (iso: string | null) => {
-        if (!iso) return '—';
-        return new Date(iso).toLocaleString('zh-CN', {
-            year: 'numeric', month: '2-digit', day: '2-digit',
-            hour: '2-digit', minute: '2-digit',
-        });
-    };
+  const saveDraft = async () => {
+    if (!selected || selected.status !== 'draft') return;
+    setBusy(true);
+    const result = await apiPatch<{ solution: SolutionVersion }>(
+      `/api/institution/solutions/${selected.id}`,
+      { name, description },
+    );
+    setBusy(false);
+    if (!result.ok) return toast.error('保存失败', { description: result.error });
+    toast.success('方案配置已保存');
+    await loadSolutions(selected.id);
+  };
 
-    return (
-        <div className="space-y-6">
-            {/* 页面标题 */}
-            <div className="flex items-center gap-3">
-                <Link href="/projects">
-                    <Button variant="ghost" size="icon" className="h-8 w-8">
-                        <ArrowLeft className="h-4 w-4" />
-                    </Button>
-                </Link>
+  const uploadFiles = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (!selected) return;
+    const files = Array.from(event.target.files ?? []);
+    if (!files.length) return;
+    const form = new FormData();
+    for (const file of files) {
+      if (file.name.toLowerCase().endsWith('.xlsx')) form.set('excel', file);
+      if (file.name.toLowerCase().endsWith('.docx')) form.set('word', file);
+    }
+    if (!form.has('excel') && !form.has('word')) {
+      toast.error('请选择 .xlsx 测算表或 .docx 报告模板');
+      return;
+    }
+    setBusy(true);
+    const result = await apiPostForm<{ solution: SolutionVersion }>(
+      `/api/institution/solutions/${selected.id}/files`,
+      form,
+    );
+    setBusy(false);
+    event.target.value = '';
+    if (!result.ok) return toast.error('文件上传失败', { description: result.error });
+    toast.success('方案文件已上传');
+    await loadSolutions(selected.id);
+  };
+
+  const deleteFile = async (kind: 'excel' | 'word') => {
+    if (!selected || selected.status !== 'draft' || !canEdit) return;
+    const file = kind === 'excel' ? selected.excel : selected.word;
+    if (!file) return;
+    const label = kind === 'excel' ? 'Excel 测算母版' : 'Word 报告模板';
+    if (!window.confirm(`确定从当前草稿中删除 ${label}「${file.fileName}」吗？`)) return;
+
+    setBusy(true);
+    const result = await apiDelete<{ solution: SolutionVersion }>(
+      `/api/institution/solutions/${selected.id}/files/${kind}`,
+    );
+    setBusy(false);
+    if (!result.ok) return toast.error(`删除${label}失败`, { description: result.error });
+    toast.success(`${label}已删除`);
+    await loadSolutions(selected.id);
+  };
+
+  const deleteDraft = async () => {
+    if (!selected || selected.status !== 'draft' || !canEdit) return;
+    if (!window.confirm(`确定删除“${selected.name} · 版本 ${selected.versionNumber}”吗？\n草稿和已上传文件都会删除。`)) return;
+
+    setBusy(true);
+    const result = await apiDelete<{ cleanupPending?: boolean }>(
+      `/api/institution/solutions/${selected.id}`,
+    );
+    setBusy(false);
+    if (!result.ok) return toast.error('删除方案草稿失败', { description: result.error });
+    toast.success('方案草稿已删除', {
+      description: result.data.cleanupPending ? '记录已删除，部分临时文件稍后清理。' : undefined,
+    });
+    setSelectedId(null);
+    await loadSolutions();
+  };
+
+  const publish = async () => {
+    if (!selected) return;
+    const toastId = toast.loading('正在检查并发布版本，请稍等', {
+      description: '系统正在生成不同方法组合的测算表和报告预览文件。',
+    });
+    setBusy(true);
+    const result = await apiPost<{ solution: SolutionVersion; preflight?: { ok: boolean; issues?: Array<{ message: string }> } }>(
+      `/api/institution/solutions/${selected.id}/publish`,
+    );
+    setBusy(false);
+    if (!result.ok) {
+      toast.error('发布检查未通过', { id: toastId, description: result.error });
+      return;
+    }
+    toast.success('机构方案已发布', {
+      id: toastId,
+      description: result.data.preflight?.ok ? 'Excel、Word 与 _SmartVal 契约检查通过' : undefined,
+    });
+    await loadSolutions(selected.id);
+  };
+
+  const retire = async () => {
+    if (!selected || selected.status !== 'published') return;
+    if (!window.confirm('停用后，新项目不能再选择此版本；已绑定项目不受影响。确定停用吗？')) return;
+    setBusy(true);
+    const result = await apiPost<{ solution: SolutionVersion }>(`/api/institution/solutions/${selected.id}/retire`);
+    setBusy(false);
+    if (!result.ok) return toast.error('停用失败', { description: result.error });
+    toast.success('方案版本已停用，历史项目仍保留原绑定');
+    await loadSolutions(selected.id);
+  };
+
+  const previewUrl = (profile: { selectedMethods: MethodKey[] }, kind: 'excel' | 'word') => {
+    const methods = encodeURIComponent(profile.selectedMethods.join(','));
+    return `/api/institution/solutions/${selected?.id}/method-profiles/preview?kind=${kind}&methods=${methods}`;
+  };
+
+  return (
+    <div className="mx-auto max-w-[1500px] space-y-5 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="icon" asChild>
+            <Link href="/admin"><ArrowLeft className="h-4 w-4" /></Link>
+          </Button>
+          <div>
+            <h1 className="text-xl font-semibold">机构方案</h1>
+            <p className="text-sm text-muted-foreground">一份正式版本包含测算母版、报告结构模板和方法组合检查。</p>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => loadSolutions()} disabled={loading}>
+            <RefreshCw className="mr-2 h-4 w-4" />刷新
+          </Button>
+          {canEdit && (
+            <Button onClick={createDraft} disabled={busy}>
+              <PackagePlus className="mr-2 h-4 w-4" />新建方案草稿
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[330px_minmax(0,1fr)]">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">方案版本</CardTitle>
+            <CardDescription>项目只能选择“已发布”版本</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {loading && (
+              <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />正在加载...
+              </div>
+            )}
+            {!loading && solutions.length === 0 && (
+              <p className="py-8 text-center text-sm text-muted-foreground">还没有机构方案，请先新建草稿。</p>
+            )}
+            {solutions.map((solution) => (
+              <button
+                key={solution.id}
+                onClick={() => setSelectedId(solution.id)}
+                className={`w-full rounded-lg border p-3 text-left transition ${selectedId === solution.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/50'}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-sm font-medium">{solution.name}</span>
+                  <Badge variant={solution.status === 'published' ? 'default' : 'secondary'}>{VERSION_STATUS_LABEL[solution.status]}</Badge>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">版本 {solution.versionNumber} · {new Date(solution.updatedAt).toLocaleDateString('zh-CN')}</p>
+              </button>
+            ))}
+          </CardContent>
+        </Card>
+
+        {!selected ? (
+          <Card>
+            <CardContent className="py-24 text-center text-sm text-muted-foreground">选择一个方案版本查看配置。</CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-5">
+            <Card>
+              <CardHeader className="flex-row items-start justify-between gap-4">
                 <div>
-                    <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
-                        <Shield className="h-5 w-5 text-blue-600" />
-                        系统管理 / 模板管理
-                    </h1>
-                    <p className="text-xs text-muted-foreground">
-                        管理 Excel 和 Word 模板 · 当前角色: <code className="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-[10px] font-mono">{user?.role || '...'}</code>
-                    </p>
+                  <CardTitle>{selected.name}</CardTitle>
+                  <CardDescription>方案 ID：{selected.solutionKey} · 版本 {selected.versionNumber}</CardDescription>
                 </div>
-            </div>
+                <Badge variant={selected.status === 'published' ? 'default' : 'secondary'}>{VERSION_STATUS_LABEL[selected.status]}</Badge>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label>方案名称</Label>
+                    <Input value={name} onChange={(event) => setName(event.target.value)} disabled={selected.status !== 'draft' || !canEdit} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>说明</Label>
+                    <Input value={description} onChange={(event) => setDescription(event.target.value)} disabled={selected.status !== 'draft' || !canEdit} placeholder="适用业务范围、物业类型等" />
+                  </div>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="rounded-lg border p-4">
+                    <div className="flex items-center gap-2"><FileSpreadsheet className="h-5 w-5 text-success" /><span className="font-medium">测算母版</span></div>
+                    <p className="mt-2 text-sm">{selected.excel?.fileName ?? '尚未上传 .xlsx'}</p>
+                    <p className="text-xs text-muted-foreground">{formatSize(selected.excel?.size)}{selected.excel?.sha256 ? ` · ${selected.excel.sha256.slice(0, 10)}...` : ''}</p>
+                    {selected.excel && (
+                      <div className="mt-1 flex items-center gap-1">
+                        <Button asChild size="sm" variant="link" className="h-auto p-0"><a href={`/api/institution/solutions/${selected.id}/files/excel`}>下载查看</a></Button>
+                        {selected.status === 'draft' && canEdit && (
+                          <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" disabled={busy} aria-label="删除 Excel 测算母版" title="删除 Excel 测算母版" onClick={() => deleteFile('excel')}><Trash2 className="h-4 w-4" /></Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <div className="rounded-lg border p-4">
+                    <div className="flex items-center gap-2"><FileText className="h-5 w-5 text-info" /><span className="font-medium">报告结构模板</span></div>
+                    <p className="mt-2 text-sm">{selected.word?.fileName ?? '尚未上传 .docx'}</p>
+                    <p className="text-xs text-muted-foreground">{formatSize(selected.word?.size)}{selected.word?.sha256 ? ` · ${selected.word.sha256.slice(0, 10)}...` : ''}</p>
+                    {selected.word && (
+                      <div className="mt-1 flex items-center gap-1">
+                        <Button asChild size="sm" variant="link" className="h-auto p-0"><a href={`/api/institution/solutions/${selected.id}/files/word`}>下载查看</a></Button>
+                        {selected.status === 'draft' && canEdit && (
+                          <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" disabled={busy} aria-label="删除 Word 报告模板" title="删除 Word 报告模板" onClick={() => deleteFile('word')}><Trash2 className="h-4 w-4" /></Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                {selected.status === 'draft' && canEdit && (
+                  <label className="inline-flex">
+                    <input type="file" multiple accept=".xlsx,.docx" className="hidden" onChange={uploadFiles} disabled={busy} />
+                    <Button asChild variant="outline"><span><Upload className="mr-2 h-4 w-4" />上传或替换 Excel / Word</span></Button>
+                  </label>
+                )}
+              </CardContent>
+            </Card>
 
-            {/* 权限提示 */}
-            {!userCanUpload && (
-                <div className="flex items-start gap-3 p-4 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800">
-                    <Info className="h-5 w-5 text-blue-600 mt-0.5 shrink-0" />
-                    <div>
-                        <p className="text-sm font-semibold text-blue-800 dark:text-blue-200">只读模式</p>
-                        <p className="text-xs text-blue-700 dark:text-blue-300 mt-1">
-                            您的角色为 <strong>{user?.role}</strong>，仅可查看模板信息。上传/删除操作需要 admin 或 manager 权限。
-                        </p>
+            {(selected.excel || selected.word) && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">估价方法检查</CardTitle>
+                  <CardDescription>确认测算母版和报告模板包含的方法一致，再下载不同组合的试生成文件。</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {methodInspectionLoading ? (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" />正在检查模板包含的估价方法...
                     </div>
-                </div>
+                  ) : methodInspection ? (
+                    <>
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <div className="rounded-lg border p-3">
+                          <p className="text-xs text-muted-foreground">测算母版包含</p>
+                          <p className="mt-1 text-sm font-medium">{businessMethodText(methodInspection.excelMethods)}</p>
+                        </div>
+                        <div className="rounded-lg border p-3">
+                          <p className="text-xs text-muted-foreground">报告模板包含</p>
+                          <p className="mt-1 text-sm font-medium">{businessMethodText(methodInspection.wordMethods)}</p>
+                        </div>
+                      </div>
+                      {methodInspection.issues.length > 0 && (
+                        <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+                          <div className="flex items-center gap-2 font-medium">
+                            <AlertCircle className="h-4 w-4" />需要处理后才能发布
+                          </div>
+                          {methodInspection.issues.map((issue, index) => <p key={index}>{readableMethodIssue(issue)}</p>)}
+                        </div>
+                      )}
+                      {methodInspection.ok && methodInspection.warnings && methodInspection.warnings.length > 0 && (
+                        <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/30 dark:text-amber-100">
+                          <div className="flex items-center gap-2 font-medium text-amber-800 dark:text-amber-200">
+                            <AlertCircle className="h-4 w-4" />建议完善模板
+                          </div>
+                          {methodInspection.warnings.map((warning, index) => <p key={index}>{readableMethodWarning(warning)}</p>)}
+                        </div>
+                      )}
+                      {methodInspection.ok && (
+                        <div className="space-y-2">
+                          <div className="rounded-lg border border-success/30 bg-success/5 p-3">
+                            <p className="text-sm font-medium text-success">检查通过，可生成 {methodInspection.profiles.length} 种项目方法组合</p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              已识别 {methodInspection.wordProfileBlockCount ?? 0} 个组合专属段、{methodInspection.wordMethodValueTokenCount ?? 0} 个结论段变量。下面的预览文件只用于检查模板裁剪效果，不会影响正式方案。
+                            </p>
+                          </div>
+                          <div className="grid gap-2 md:grid-cols-2">
+                            {methodInspection.profiles.map((profile) => (
+                              <div key={profile.id} className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                                <span className="text-sm">{profile.label}</span>
+                                <div className="flex shrink-0 gap-1">
+                                  <Button asChild size="sm" variant="outline"><a href={previewUrl(profile, 'excel')}><Download className="mr-1 h-3.5 w-3.5" />测算表</a></Button>
+                                  <Button asChild size="sm" variant="outline"><a href={previewUrl(profile, 'word')}><Download className="mr-1 h-3.5 w-3.5" />报告</a></Button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">上传 Excel 和 Word 后显示方法识别结果。</p>
+                  )}
+                </CardContent>
+              </Card>
             )}
 
-            {/* 注意事项 */}
-            <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800">
-                <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
-                <div>
-                    <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">重要说明</p>
-                    <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
-                        上传新模板仅影响<strong>未来创建</strong>的项目。已有项目保留各自的工作簿/报告副本，不受影响。
-                    </p>
+            {selected.status === 'draft' && canEdit && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button variant="destructive" onClick={deleteDraft} disabled={busy}><Trash2 className="mr-2 h-4 w-4" />删除此草稿</Button>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" onClick={saveDraft} disabled={busy}><Save className="mr-2 h-4 w-4" />保存草稿</Button>
+                  <Button onClick={publish} disabled={busy || !selected.excel || !selected.word}><Rocket className="mr-2 h-4 w-4" />检查并发布版本</Button>
                 </div>
-            </div>
-
-            <div className="grid gap-6 lg:grid-cols-2">
-                {/* ============================================================ */}
-                {/* Excel 模板卡片 */}
-                {/* ============================================================ */}
-                <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-                    <div className="h-1.5 bg-gradient-to-r from-emerald-500 via-cyan-500 to-blue-500" />
-                    <div className="p-6">
-                        <div className="flex items-center gap-3 mb-5">
-                            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 text-white shadow-lg shadow-emerald-500/20">
-                                <FileSpreadsheet className="h-6 w-6" />
-                            </div>
-                            <div>
-                                <h2 className="text-base font-bold">Excel 工作簿模板</h2>
-                                <p className="text-[11px] text-muted-foreground">比较法母板模板</p>
-                            </div>
-                        </div>
-
-                        {/* Excel 状态 */}
-                        <div className="mb-5">
-                            {excelLoading ? (
-                                <div className="flex items-center gap-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-800">
-                                    <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-                                    <span className="text-sm text-muted-foreground">检查状态...</span>
-                                </div>
-                            ) : excelStatus?.exists ? (
-                                <div className="flex items-center gap-3 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800">
-                                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">已上传</p>
-                                        <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                                            大小: {formatSize(excelStatus.size)} · 更新: {formatDate(excelStatus.updatedAt)}
-                                        </p>
-                                    </div>
-                                    {userCanUpload && (
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-red-500 hover:text-red-600 shrink-0"
-                                            onClick={handleDeleteExcel} title="删除模板">
-                                            <Trash2 className="h-3.5 w-3.5" />
-                                        </Button>
-                                    )}
-                                </div>
-                            ) : (
-                                <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800">
-                                    <div className="flex items-center gap-2">
-                                        <XCircle className="h-4 w-4 text-red-600" />
-                                        <span className="text-sm font-semibold text-red-800 dark:text-red-200">未上传</span>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Excel 操作 */}
-                        <div className="flex items-center gap-2">
-                            <label className="flex-1">
-                                <input
-                                    type="file"
-                                    accept=".xlsx,.xlsm"
-                                    onChange={handleExcelUpload}
-                                    className="hidden"
-                                    disabled={excelUploading || !userCanUpload}
-                                />
-                                <Button
-                                    asChild
-                                    className="w-full h-10 bg-gradient-to-r from-emerald-600 to-cyan-600 hover:from-emerald-700 hover:to-cyan-700 text-white shadow-md cursor-pointer disabled:opacity-50"
-                                    disabled={excelUploading || !userCanUpload}
-                                >
-                                    <span>
-                                        {excelUploading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Upload className="h-4 w-4 mr-2" />}
-                                        {excelStatus?.exists ? '替换模板' : '上传模板'}
-                                    </span>
-                                </Button>
-                            </label>
-                            <Button variant="outline" size="icon" className="h-10 w-10 shrink-0" onClick={fetchExcelStatus} disabled={excelLoading}>
-                                <RefreshCw className={`h-4 w-4 ${excelLoading ? 'animate-spin' : ''}`} />
-                            </Button>
-                        </div>
-                        {!userCanUpload && (
-                            <p className="text-[10px] text-muted-foreground mt-2 text-center">仅 admin / manager 可上传</p>
-                        )}
-                    </div>
-                </div>
-
-                {/* ============================================================ */}
-                {/* Word 模板卡片 */}
-                {/* ============================================================ */}
-                <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-                    <div className="h-1.5 bg-gradient-to-r from-purple-500 via-pink-500 to-rose-500" />
-                    <div className="p-6">
-                        <div className="flex items-center gap-3 mb-5">
-                            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 text-white shadow-lg shadow-purple-500/20">
-                                <FileText className="h-6 w-6" />
-                            </div>
-                            <div>
-                                <h2 className="text-base font-bold">Word 报告模板</h2>
-                                <p className="text-[11px] text-muted-foreground">估价报告 .docx 模板（含占位符）</p>
-                            </div>
-                        </div>
-
-                        <div className="space-y-3">
-                            {WORD_TEMPLATE_TYPES.map((type) => {
-                                const templatesOfType = wordTemplates.filter((tpl) => tpl.templateType === type.key);
-                                const latestTemplate = templatesOfType[0];
-
-                                return (
-                                    <div key={type.key} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/30 p-4">
-                                        <div className="mb-3 flex items-start justify-between gap-3">
-                                            <div>
-                                                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{type.label}</h3>
-                                                <p className="mt-0.5 text-[11px] text-muted-foreground">{type.description}</p>
-                                            </div>
-                                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${latestTemplate ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300' : 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300'}`}>
-                                                {latestTemplate ? '已上传' : '未上传'}
-                                            </span>
-                                        </div>
-
-                                        {latestTemplate ? (
-                                            <div className="mb-3 flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/50">
-                                                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="truncate text-sm font-semibold text-emerald-800 dark:text-emerald-200">{latestTemplate.name}</p>
-                                                    <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                                                        {latestTemplate.placeholders.length} 个占位符 · {formatDate(latestTemplate.updatedAt)}
-                                                    </p>
-                                                </div>
-                                                {userCanUpload && (
-                                                    <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-red-500 hover:text-red-600"
-                                                        onClick={() => handleDeleteWord(latestTemplate.id)} title="删除模板">
-                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                    </Button>
-                                                )}
-                                            </div>
-                                        ) : (
-                                            <div className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-800 dark:bg-red-950/50">
-                                                <div className="flex items-center gap-2">
-                                                    <XCircle className="h-4 w-4 text-red-600" />
-                                                    <span className="text-sm font-semibold text-red-800 dark:text-red-200">尚未上传此业务类型模板</span>
-                                                </div>
-                                                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                                                    上传后，基础信息中选择对应业务类型的项目会匹配此模板。
-                                                </p>
-                                            </div>
-                                        )}
-
-                                        <label className="block">
-                                            <input
-                                                type="file"
-                                                accept=".docx"
-                                                onChange={(e) => handleWordUpload(e, type.key)}
-                                                className="hidden"
-                                                disabled={wordUploading || !userCanUpload}
-                                            />
-                                            <Button
-                                                asChild
-                                                className="h-9 w-full cursor-pointer bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-md hover:from-purple-700 hover:to-pink-700 disabled:opacity-50"
-                                                disabled={wordUploading || !userCanUpload}
-                                            >
-                                                <span>
-                                                    {wordUploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-                                                    {latestTemplate ? '替换此模板' : '上传此模板'}
-                                                </span>
-                                            </Button>
-                                        </label>
-                                    </div>
-                                );
-                            })}
-                        </div>
-
-                        {!userCanUpload && (
-                            <p className="mt-2 text-center text-[10px] text-muted-foreground">仅 admin / manager 可上传</p>
-                        )}
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
+              </div>
+            )}
+            {selected.status !== 'draft' && canEdit && (
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="outline" onClick={createNextVersion} disabled={busy}><PackagePlus className="mr-2 h-4 w-4" />新建下一版草稿</Button>
+                {selected.status === 'published' && <Button variant="destructive" onClick={retire} disabled={busy}><Ban className="mr-2 h-4 w-4" />停用此版本</Button>}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
-// 包裹 RequireRole 守卫
 export default function AdminTemplatesPage() {
-    return (
-        <RequireRole allowedRoles={['admin', 'manager', 'reviewer']}>
-            <TemplateManagementContent />
-        </RequireRole>
-    );
+  return (
+    <RequireRole allowedRoles={['admin', 'manager', 'reviewer']}>
+      <SolutionManagement />
+    </RequireRole>
+  );
 }

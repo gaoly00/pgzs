@@ -4,6 +4,8 @@
 
 本文件用于收纳超出 Milestone 1 的想法，避免污染当前施工范围。
 
+> 2026-07-16 更新：后续产品方向已经收敛为“真实 XLSX 在线测算 + 机构方案 + 报告内容中心 + 复审/终审版本”。总体边界见 `docs/PRODUCT_BLUEPRINT.md`，核心决策见 `docs/ADR-002_XLSX_CONTENT_REVIEW_WORKFLOW.md`。现有 Milestone 1 继续作为已建设的 Word 文档基础，不回写历史决策。
+
 ## Milestone 1：ONLYOFFICE DOCX 主稿基础设施
 
 目标：完成 TipTap 到 DOCX 主稿的底层迁移。
@@ -48,6 +50,31 @@
 - Excel 测算结果进入统一数据容器，再供 Word 报告模板替换使用。
 - ONLYOFFICE Spreadsheet 接入。
 - FortuneSheet 渐进替换。
+
+更新后的实施原则：
+
+- 一个项目使用一份真实、多 Sheet 的 `calculation.xlsx`。
+- 使用 ONLYOFFICE Spreadsheet 在 SmartVal 内在线编辑。
+- Excel 文件是测算真理源，FortuneSheet 作为旧模式保留。
+- 通过语义锚点和报告区块连接 Excel 与报告。
+- 项目可以修改自己的 Excel 副本，锚点失效时只重新绑定受影响内容。
+
+## Milestone 4.1：报告内容中心
+
+- Word 模板与可变文字内容分离。
+- 按区域维护区位分析。
+- 按区域、物业类型和时间维护市场分析。
+- 内容具备草稿、审核、发布、停用和历史版本。
+- 项目可以采用机构内容，也可以创建项目专属副本。
+
+## Milestone 4.2：复审、终审与正式版本
+
+- 建立作业、复审、终审、正式出具状态机。
+- 每次正式提交生成不可变的项目提交包。
+- Word 使用修订和批注模式审核。
+- Excel 第一版使用查看、批注和结构化审核意见。
+- 审批绑定精确文件版本，审批后修改自动失效。
+- 支持提交、退回、修改、再提交、通过和正式出具的完整时间线。
 
 ## Milestone 5：AI 文档能力
 

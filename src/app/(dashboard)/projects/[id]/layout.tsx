@@ -24,22 +24,20 @@ import {
 import { useSmartValStore } from "@/store"
 import { toast } from "sonner"
 import { useCurrentUser } from "@/components/auth/require-role"
-import type { Project, ValuationMethodKey } from "@/types"
+import type { Project } from "@/types"
+import { ProjectCalculationWorkspace } from "@/components/workspace/project-calculation-workspace"
+import { ProjectReportWorkspace } from "./report/page"
 
 type ProjectNavTab = {
   label: string
-  methodKey: ValuationMethodKey | null
   href: (id: string) => string
 }
 
 const TABS: ProjectNavTab[] = [
-  { label: "基本信息", methodKey: null, href: (id: string) => `/projects/${id}/basic-info` },
-  { label: "比较法", methodKey: "sales-comp", href: (id: string) => `/projects/${id}/sales-comp` },
-  { label: "成本法", methodKey: "cost-approach", href: (id: string) => `/projects/${id}/cost` },
-  { label: "收益法", methodKey: "income-approach", href: (id: string) => `/projects/${id}/income` },
-  { label: "假设开发法", methodKey: "hypothetical-dev", href: (id: string) => `/projects/${id}/hypothetical-dev` },
-  { label: "测算结果", methodKey: null, href: (id: string) => `/projects/${id}/conclusion` },
-  { label: "估价报告", methodKey: null, href: (id: string) => `/projects/${id}/report` },
+  { label: "项目资料", href: (id: string) => `/projects/${id}/basic-info` },
+  { label: "综合测算", href: (id: string) => `/projects/${id}/calculation` },
+  { label: "估价报告", href: (id: string) => `/projects/${id}/report` },
+  { label: "审核版本", href: (id: string) => `/projects/${id}/review` },
 ]
 
 export default function ProjectLayout({
@@ -55,6 +53,12 @@ export default function ProjectLayout({
   const userInitial = user?.username?.charAt(0).toUpperCase() || 'U'
   const router = useRouter()
 
+  useEffect(() => {
+    if (user?.role === "reviewer" && pathname === `/projects/${id}/basic-info`) {
+      router.replace(`/projects/${id}/review`)
+    }
+  }, [id, pathname, router, user?.role])
+
   async function handleLogout() {
     const result = await apiPost('/api/auth/logout')
     if (result.ok) {
@@ -65,6 +69,17 @@ export default function ProjectLayout({
   }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const calculationPath = `/projects/${id}/calculation`
+  const reportPath = `/projects/${id}/report`
+  const calculationActive = pathname === calculationPath || pathname.startsWith(`${calculationPath}/`)
+  const reportActive = pathname === reportPath || pathname.startsWith(`${reportPath}/`)
+  const [calculationVisited, setCalculationVisited] = useState(calculationActive)
+  const [reportVisited, setReportVisited] = useState(reportActive)
+
+  useEffect(() => {
+    if (calculationActive) setCalculationVisited(true)
+    if (reportActive) setReportVisited(true)
+  }, [calculationActive, reportActive])
 
   // 从 store 读取（可能已被工作台填充）
   const stored = useSmartValStore((s) => s.projects.find((p) => p.id === id))
@@ -126,35 +141,30 @@ export default function ProjectLayout({
     )
   }
 
-  const selectedMethods = project.valuationMethods ?? []
-  const visibleTabs = TABS.filter(
-    (tab) => tab.methodKey === null || selectedMethods.includes(tab.methodKey)
-  )
-
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* 顶部导航：面包屑 + Tab（同一行） */}
-      <header className="shrink-0 border-b border-border bg-card">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
+      <header className="h-11 shrink-0 border-b border-border bg-card">
+        <div className="flex h-full items-center gap-3 px-4">
           {/* 面包屑 */}
-          <nav aria-label="面包屑" className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+          <nav aria-label="面包屑" className="flex min-w-0 items-center gap-1 text-[13px] text-muted-foreground">
             <Home className="size-4 shrink-0" />
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
             <Link href="/projects/list" className="shrink-0 hover:text-foreground transition-colors">
               项目管理
             </Link>
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
-            <span className="max-w-[160px] truncate font-medium text-foreground">
+            <span className="max-w-[180px] truncate font-medium text-foreground">
               {project.name}
             </span>
           </nav>
 
           {/* 分隔线 */}
-          <span className="hidden h-5 w-px shrink-0 bg-border md:block" aria-hidden="true" />
+          <span className="hidden h-4 w-px shrink-0 bg-border md:block" aria-hidden="true" />
 
           {/* Tabs */}
-          <nav className="flex items-center gap-1" role="tablist">
-            {visibleTabs.map((tab) => {
+          <nav className="flex h-full items-center gap-0.5" role="tablist">
+            {TABS.filter((tab) => user?.role !== "reviewer" || tab.label !== "项目资料").map((tab) => {
               const href = tab.href(id)
               const active = pathname === href || pathname.startsWith(href + "/")
               return (
@@ -163,7 +173,7 @@ export default function ProjectLayout({
                   href={href}
                   role="tab"
                   aria-selected={active}
-                  className={`relative rounded-md px-3 py-1.5 text-sm transition-colors ${
+                  className={`relative flex h-full items-center px-3 text-[13px] transition-colors ${
                     active
                       ? "font-medium text-primary"
                       : "text-muted-foreground hover:text-foreground"
@@ -171,7 +181,7 @@ export default function ProjectLayout({
                 >
                   {tab.label}
                   {active && (
-                    <span className="absolute inset-x-2 -bottom-3 h-0.5 rounded-full bg-primary" />
+                    <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary" />
                   )}
                 </Link>
               )
@@ -183,11 +193,11 @@ export default function ProjectLayout({
           {/* 用户下拉菜单 */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-2 shrink-0 rounded-full bg-muted/60 px-3 py-1.5 hover:bg-muted transition-colors">
+              <button className="flex h-8 shrink-0 items-center gap-2 rounded-full bg-muted/60 px-2.5 hover:bg-muted transition-colors">
                 <span className="text-[12px] font-medium text-muted-foreground">
                   {user?.username || '用户'}
                 </span>
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary">
                   <span className="text-[12px] font-semibold">{userInitial}</span>
                 </div>
               </button>
@@ -214,8 +224,38 @@ export default function ProjectLayout({
         </div>
       </header>
 
-      {/* 子页面内容 */}
-      <div className="flex-1 overflow-auto">{children}</div>
+      {/* 子页面内容。Excel/Word 工作区首次访问后持续挂载在固定 DOM 位置。 */}
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {!calculationActive && !reportActive && (
+          <div className="h-full overflow-auto">{children}</div>
+        )}
+        {calculationVisited && (
+          <div
+            className="absolute inset-0"
+            aria-hidden={!calculationActive}
+            style={{
+              visibility: calculationActive ? 'visible' : 'hidden',
+              pointerEvents: calculationActive ? 'auto' : 'none',
+              zIndex: calculationActive ? 1 : 0,
+            }}
+          >
+            <ProjectCalculationWorkspace projectId={id} active={calculationActive} />
+          </div>
+        )}
+        {reportVisited && (
+          <div
+            className="absolute inset-0"
+            aria-hidden={!reportActive}
+            style={{
+              visibility: reportActive ? 'visible' : 'hidden',
+              pointerEvents: reportActive ? 'auto' : 'none',
+              zIndex: reportActive ? 1 : 0,
+            }}
+          >
+            <ProjectReportWorkspace projectId={id} active={reportActive} />
+          </div>
+        )}
+      </div>
     </div>
   )
 }

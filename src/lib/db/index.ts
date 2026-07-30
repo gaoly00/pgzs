@@ -10,9 +10,14 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 import { initSchema } from './schema';
 
-const DB_PATH = path.join(process.cwd(), 'data', 'smartval.db');
+const IS_VITEST = process.env.VITEST === 'true';
+const TEST_WORKER_ID = process.env.VITEST_WORKER_ID || process.env.VITEST_POOL_ID || String(process.pid);
+const DB_PATH = IS_VITEST
+    ? path.join(os.tmpdir(), 'smartval-vitest', `smartval-${process.pid}-${TEST_WORKER_ID}.db`)
+    : path.join(process.cwd(), 'data', 'smartval.db');
 
 let _db: Database.Database | null = null;
 let _schemaReady = false;
@@ -40,4 +45,17 @@ export function getDb(): Database.Database {
     initSchema();
 
     return _db;
+}
+
+export function closeDb(): void {
+    if (_db) {
+        _db.close();
+        _db = null;
+        _schemaReady = false;
+    }
+    if (IS_VITEST) {
+        for (const suffix of ['', '-wal', '-shm']) {
+            fs.rmSync(`${DB_PATH}${suffix}`, { force: true });
+        }
+    }
 }

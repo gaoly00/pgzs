@@ -8,6 +8,7 @@ import fs from 'fs';
 import path from 'path';
 import { getDb } from './index';
 import { initSchema } from './schema';
+import { normalizeInstitutionName } from '../institution-name';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 
@@ -48,11 +49,11 @@ function migrateTenants() {
 
   const db = getDb();
   const insert = db.prepare(
-    `INSERT OR IGNORE INTO tenants (id, name, created_at) VALUES (?, ?, ?)`
+    `INSERT OR IGNORE INTO tenants (id, name, normalized_name, created_at) VALUES (?, ?, ?, ?)`
   );
   const tx = db.transaction(() => {
     for (const t of tenants) {
-      insert.run(t.id, t.name, t.createdAt);
+      insert.run(t.id, t.name, normalizeInstitutionName(t.name), t.createdAt);
     }
   });
   tx();
@@ -70,7 +71,7 @@ function migrateUsers() {
 
   const db = getDb();
   const insertTenant = db.prepare(
-    `INSERT OR IGNORE INTO tenants (id, name, created_at) VALUES (?, ?, ?)`
+    `INSERT OR IGNORE INTO tenants (id, name, normalized_name, created_at) VALUES (?, ?, ?, ?)`
   );
   const insertUser = db.prepare(
     `INSERT OR IGNORE INTO users (id, username, password_hash, role, tenant_id, created_at)
@@ -83,7 +84,8 @@ function migrateUsers() {
       const tenantId = u.tenantId ?? `tenant_${u.id.slice(0, 8)}`;
 
       // Ensure tenant exists
-      insertTenant.run(tenantId, `${u.username}的租户`, u.createdAt);
+      const tenantName = `${u.username}的租户`;
+      insertTenant.run(tenantId, tenantName, normalizeInstitutionName(tenantName), u.createdAt);
 
       insertUser.run(u.id, u.username, u.passwordHash, role, tenantId, u.createdAt);
     }

@@ -3,6 +3,7 @@
 // ============================================================
 
 import type { SharedProject, SharedSalesResult, SharedValuationConclusion, BasicInfo, BasicInfoClient, BasicInfoSubjectExt, BasicInfoCertificate } from './shared';
+import type { ProjectWorkflowState } from './institution-workflow';
 export type { SharedProject, SharedSalesResult, SharedValuationConclusion, BasicInfo, BasicInfoClient, BasicInfoSubjectExt, BasicInfoCertificate } from './shared';
 
 export type ProjectValuationType =
@@ -183,6 +184,9 @@ export interface Project extends SharedProject {
   /** @deprecated 使用 sheetData['sales-comp'] 代替 */
   salesSheetData?: any | null;
   sheetData?: Record<string, any>;
+  /** 项目列表接口附加的只读审核工作流摘要。 */
+  workflowState?: ProjectWorkflowState;
+  hasApprovedReview?: boolean;
 }
 
 /** 创建项目的输入 */
@@ -195,6 +199,7 @@ export interface CreateProjectInput {
   gfa?: number | null;
   address?: string;
   valuationMethods?: ValuationMethodKey[];
+  basicInfo?: BasicInfo;
 }
 
 // ============================================================

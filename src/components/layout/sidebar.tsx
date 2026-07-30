@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-    LayoutDashboard, FolderKanban, Shield, Settings,
+    LayoutDashboard, FolderKanban, ClipboardCheck, Shield, Settings,
     Menu as MenuIcon, PanelLeft, PanelLeftClose, ChevronRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -21,6 +21,7 @@ interface NavItem {
 const navItems: NavItem[] = [
     { href: '/projects', label: '工作台', icon: LayoutDashboard },
     { href: '/projects/list', label: '项目管理', icon: FolderKanban },
+    { href: '/review-tasks', label: '审核任务', icon: ClipboardCheck, visibleRoles: ['admin', 'manager', 'reviewer'] },
     { href: '/admin', label: '系统管理', icon: Shield, visibleRoles: ['admin', 'manager', 'reviewer'] },
     { href: '/settings', label: '设置', icon: Settings },
 ];

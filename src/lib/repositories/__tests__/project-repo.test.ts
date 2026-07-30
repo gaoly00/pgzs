@@ -6,6 +6,7 @@ import {
   listProjects,
   updateProject,
   deleteProject,
+  deleteTenantProject,
   type ServerProject,
 } from '../project-repo';
 
@@ -343,6 +344,14 @@ describe('Project Repository', () => {
       // Verify project still exists
       const project = getProject(testTenantId, testProjectId, testUserId);
       expect(project).toBeDefined();
+    });
+
+    it('should allow an elevated caller to delete only the matching tenant project', () => {
+      expect(deleteTenantProject('different-tenant', testProjectId)).toBe(false);
+      expect(getProject(testTenantId, testProjectId, testUserId)).toBeDefined();
+
+      expect(deleteTenantProject(testTenantId, testProjectId)).toBe(true);
+      expect(getProject(testTenantId, testProjectId, testUserId)).toBeNull();
     });
   });
 });

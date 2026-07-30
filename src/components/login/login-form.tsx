@@ -103,7 +103,7 @@ export function LoginForm() {
               setUsername(e.target.value)
               setErrors((p) => ({ ...p, username: undefined }))
             }}
-            placeholder="请输入估价师账号"
+            placeholder="请输入账号"
             autoComplete="username"
             autoFocus
             className="h-12 pl-10 text-base"

@@ -1,143 +1,192 @@
 # SmartVal
 
-SmartVal is a Next.js 16 App Router application for real-estate valuation management. It supports multi-user project management, valuation workbooks, report snapshots, Word template export, audit logs, and role-based administration.
+SmartVal is a Next.js 16 real-estate valuation workflow system. Each institution publishes versioned Excel/Word solutions and reusable content. A project binds an exact published solution, works on its own `calculation.xlsx` and `report.docx`, and moves through review, final review, and formal issuance with immutable submission packages.
 
-## Tech Stack
+## Runtime stack
 
-- Next.js 16 App Router with Turbopack
-- React 19 and TypeScript
+- Next.js 16 App Router, React 19, and TypeScript
 - Tailwind CSS and shadcn/ui-style primitives
-- Zustand for client cache and UI state
-- SQLite through `better-sqlite3`
-- FortuneSheet for valuation workbooks
-- TipTap for report editing
-- `docx`, `docxtemplater`, `pizzip`, and `mammoth` for Word/report flows
-- Vitest for unit and repository tests
+- Zustand for client-side project caching and UI state
+- SQLite through `better-sqlite3` for metadata, workflow, and audit records
+- ONLYOFFICE Docs for online `.xlsx` and `.docx` editing
+- `xlsx`, `docx`, `docxtemplater`, `pizzip`, and `mammoth` for workbook/report processing
+- Vitest for unit, repository, file-contract, and integration tests
 
-## Local Setup
+FortuneSheet is no longer part of the active runtime. Legacy `sheets`, `snapshots`, and `word_templates` tables remain in the schema for compatibility, but they are not the source of truth for the current workflow.
 
-Create `.env.local`:
-
-```bash
-SESSION_SECRET=<required random secret>
-ADMIN_RESET_SECRET=<admin reset secret>
-```
+## Local setup
 
 Install dependencies:
 
-```bash
+```cmd
 npm install
 ```
 
-Run the development server:
+Create `.env.local`:
 
-```bash
-npm run dev
+```env
+SESSION_SECRET=<required-random-secret>
+ADMIN_RESET_SECRET=<admin-reset-secret>
+NEXT_PUBLIC_ONLYOFFICE_DOCS_URL=http://localhost:8080
+ONLYOFFICE_PUBLIC_APP_URL=http://host.docker.internal:3000
+ONLYOFFICE_CALLBACK_SECRET=<separate-random-secret>
 ```
 
-Open `http://localhost:3000`.
+`ONLYOFFICE_PUBLIC_APP_URL` is the URL that the document server uses to download project files and send save callbacks. For a local Docker Desktop document server, use `host.docker.internal`, not the container's `localhost`. `ONLYOFFICE_CALLBACK_SECRET` falls back to `SESSION_SECRET`, but a separate production secret is recommended.
+
+Start ONLYOFFICE Docs for the current custom callback-token integration:
+
+```cmd
+docker run -d --name smartval-onlyoffice -p 8080:80 --restart=unless-stopped -e JWT_ENABLED=false onlyoffice/documentserver
+```
+
+Start SmartVal:
+
+```cmd
+npm.cmd run dev
+```
+
+Open `http://localhost:3000`. See `docs/LOCAL_ONLYOFFICE_RUNBOOK.md` for the full local acceptance procedure.
+
+## Institution assets
+
+### Solutions
+
+`/admin/templates` manages institution solution versions. A publishable solution contains:
+
+- a standard `.xlsx` calculation template;
+- a `.docx` report structure template;
+- the extracted `_SmartVal` scalar/block contract and preflight result;
+- immutable file descriptors, hashes, and a version number.
+
+Publishing validates both ZIP-based file formats, runs workbook preflight, and checks that required Word block placeholders exist. Published versions are immutable; changes require a new version.
+
+### Content
+
+`/admin/content` manages versioned fixed, regional, market, method, and policy text. Projects bind exact published content version IDs. Later institution edits do not rewrite an existing project or historical submission package.
+
+Managers and administrators can manage institution assets. Reviewers have read access to the institution libraries.
+
+Every solution and content version is owned by the authenticated session's `tenant_id`; clients cannot choose or override that institution identifier. The current model is one institution per user/session with strict cross-tenant isolation. A platform-level institution directory, cross-institution administrator, institution switching, and group/subsidiary hierarchy are not part of the current runtime.
+
+## Project documents
+
+Creating a project selects a published institution solution. Binding copies that exact version into a tenant/project directory:
+
+```text
+data/documents/{tenantId}/{projectId}/
+  calculation.xlsx
+  report.docx
+  solution-source.json
+  Versions/
+  Generated/ReportDrafts/
+  Submissions/
+```
+
+- `calculation.xlsx` is the project's calculation source of truth and opens in ONLYOFFICE Spreadsheet.
+- `report.docx` is the project's editable main report and opens in ONLYOFFICE Document Editor.
+- Saves preserve prior document versions where applicable.
+- Rebinding never mutates the published institution source files.
+- A report draft can be composed under `Generated/ReportDrafts` from current workbook extraction plus selected content, then explicitly adopted. Adoption backs up the previous main report.
+
+The project workspace has four routes: `/basic-info`, `/calculation`, `/report`, and `/review`.
+
+## Workbook contract
+
+The first release supports standard `.xlsx` workbooks. The `_SmartVal` sheet defines stable semantic keys for scalar results and report blocks. Blocks can reference named ranges or explicit sheet ranges. Preflight rejects missing required values/ranges, duplicate keys, invalid workbooks, VBA, and external workbook links/formulas.
+
+SheetJS extracts stored/cached cell values; ONLYOFFICE is responsible for recalculating formulas before those values are saved. The real institution workbook remains an external acceptance gate: automated tests use a valid generated `.xlsx`, but an institution must still verify its own formulas, formatting, named ranges, printing, and recalculation behavior in the deployed ONLYOFFICE version.
+
+## Review and issuance
+
+The runtime workflow is:
+
+```text
+working / returned / invalidated
+  -> submit review
+review pending
+  -> approve or return
+working / final returned
+  -> submit final review
+final review pending
+  -> approve or return
+approved
+  -> issue
+issued
+```
+
+Rules enforced by the server:
+
+- Valuers operate their own projects and submit review/final-review packages.
+- Reviewers can review the tenant's review-stage packages; managers and administrators can also review.
+- Only managers and administrators can perform final approval, issuance, or invalidation.
+- Open review issues block approval.
+- Final review requires a valid approved review package.
+- Approval is bound to exact `calculation.xlsx` and `report.docx` hashes. A later save invalidates approval.
+- Issuance requires the current hashes to match the approved final-review package.
+
+Every review submission, final-review submission, and issuance creates an immutable directory:
+
+```text
+data/documents/{tenantId}/{projectId}/Submissions/{submissionId}/
+  calculation.xlsx
+  report.docx
+  extraction.json
+  preflight.json
+  content.json
+  review.json
+  manifest.json
+```
+
+The SQLite record stores stage/status, sequence, actor/role, solution and content version IDs, current hashes, predecessor hashes, package path, extraction, preflight, and review metadata. An issuance package records the approved final-review package ID, approver, approval time, and approved hashes in both `review.json` and database metadata. `manifest.json` records hashes and sizes for every packaged payload. Workflow events and review issues remain tied to the relevant package.
+
+## Persistence
+
+The default database is `data/smartval.db`. Current workflow tables are:
+
+- `tenants`, `users`, `sessions`, and `projects`;
+- `solution_versions` and `content_versions`;
+- `project_solution_bindings`, `submission_packages`, `review_issues`, and `workflow_events`;
+- `audit_logs`, `rate_limits`, and `login_failures`.
+
+Project document binaries are stored on the local filesystem, not in SQLite.
 
 ## Verification
 
-Use the Windows-safe commands below in this workspace:
+Run the current automated checks from Windows PowerShell or Command Prompt:
 
-```bash
-npm.cmd run lint
+```cmd
 npm.cmd test -- --run
+npm.cmd run lint
 npm.cmd run build
 ```
 
-Current baseline:
+Run only the cross-layer solution-to-issuance regression test:
 
-- `npm.cmd run lint` passes with warnings.
-- `npm.cmd test -- --run` passes 9 test files and 84 tests.
-- `npm.cmd run build` passes.
+```cmd
+npm.cmd test -- --run src/lib/__tests__/solution-to-issuance.integration.test.ts
+```
 
-## Data Model
+The automated suite does not replace the external ONLYOFFICE acceptance gate described in `docs/LOCAL_ONLYOFFICE_RUNBOOK.md`.
 
-Persistent data is stored in `data/smartval.db`.
+## Deployment limits
 
-Main tables:
+- SmartVal currently requires a separately deployed ONLYOFFICE Docs service.
+- The browser must reach `NEXT_PUBLIC_ONLYOFFICE_DOCS_URL`; ONLYOFFICE must reach `ONLYOFFICE_PUBLIC_APP_URL` (or `NEXT_PUBLIC_APP_URL`).
+- The current integration uses SmartVal HMAC query tokens for file/callback endpoints and expects ONLYOFFICE built-in JWT to be disabled. Use private networking, TLS, strong secrets, and restricted ingress in production.
+- Scoped ONLYOFFICE capability tokens currently have no expiry. File and callback routes re-check actor, tenant, project access, and current edit permission, but token lifetime is still a deployment consideration.
+- SQLite plus local document storage is a single-node deployment model. There is no object-store adapter, distributed lock, or multi-instance file coordination.
+- Only standard `.xlsx` is supported in the first release; VBA, external workbook links, and third-party Excel plugins are outside the supported contract.
+- Real institution workbooks and the target ONLYOFFICE version require manual compatibility acceptance before production rollout.
 
-- `tenants`
-- `users`
-- `sessions`
-- `projects`
-- `sheets`
-- `snapshots`
-- `audit_logs`
-- `word_templates`
-- `rate_limits`
-- `login_failures`
+## Key paths
 
-The project repository enforces `tenant_id + user_id + project_id` checks for project reads, updates, and deletes. Project deletion also removes related sheets and snapshots.
-
-## Auth And Authorization
-
-Session cookies use a random token plus HMAC signature. Only the token hash is stored in SQLite.
-
-Important files:
-
-- `src/lib/auth/session.ts`
-- `src/lib/auth/hmac.ts`
-- `src/lib/auth/store.ts`
-- `src/lib/auth/with-auth.ts`
-- `src/proxy.ts`
-
-Most API routes use `withAuth()`. Project-scoped APIs must also verify project ownership through `getProject(session.tenantId, projectId, session.userId)` before reading, writing, or exporting project data.
-
-## Key Workflows
-
-### Projects
-
-Projects are created and loaded through `/api/projects`. The client store keeps a local cache, while the server remains the source of truth.
-
-### Workbooks
-
-Valuation workbook data is stored in the `sheets` table by `tenant_id`, `project_id`, and `method`.
-
-Main files:
-
-- `src/components/excel/ValuationWorkbookPage.tsx`
-- `src/lib/repositories/sheet-repo.ts`
-- `src/app/api/projects/[id]/sheets/[method]/route.ts`
-
-### Reports
-
-Report content is stored on the project record. Report snapshots are stored in SQLite and export routes verify current project ownership before rendering files.
-
-Main files:
-
-- `src/app/(dashboard)/projects/[id]/report/page.tsx`
-- `src/lib/snapshot-store.ts`
-- `src/app/api/projects/[id]/report/snapshot/route.ts`
-- `src/app/api/reports/[snapshotId]/export/route.ts`
-
-### Templates
-
-Word template metadata is stored in SQLite and template files live under `data/templates/word`. Sales comparison workbook templates currently use a shared file under `data/templates`.
-
-## Client State
-
-Zustand stores:
-
-- current user id
-- project cache loaded from the API
-- temporary workbook/report UI state
-
-Project-level changes such as basic info, valuation methods, anchors, extracted metrics, conclusion, report content, and template selection are patched back to the server.
-
-## Current Technical Debt
-
-- Legacy Word templates with no `tenant_id` remain globally visible until they are reassigned or retired.
-- Lint still reports many warnings, mainly design-token color usage and gradual TypeScript typing debt.
-- Some legacy valuation fields remain for backward compatibility.
-- Several older Chinese comments display poorly in PowerShell output because of encoding history.
-
-## Useful Paths
-
-- `tasks/todo.md` - active remediation plan and review notes
-- `src/lib/db/schema.ts` - SQLite schema and incremental migrations
-- `src/lib/repositories/project-repo.ts` - project persistence and isolation
-- `src/store/index.ts` - client cache and server sync actions
-- `docs/audit-report-2026-02-24.md` - historical audit report, partially stale after the SQLite migration
+- `src/lib/repositories/solution-version-repo.ts` - institution solution metadata and versioning
+- `src/lib/repositories/content-version-repo.ts` - institution content metadata and versioning
+- `src/lib/repositories/project-workflow-repo.ts` - bindings, submissions, review issues, and events
+- `src/lib/solution-file-store.ts` - solution assets and project initialization
+- `src/lib/xlsx-output-contract.ts` - workbook extraction and preflight
+- `src/lib/submission-package-store.ts` - immutable package creation and integrity checks
+- `src/app/api/projects/[id]/workflow/actions/route.ts` - workflow transition entry point
+- `docs/ARCHITECTURE.md` - current runtime architecture
+- `docs/LOCAL_ONLYOFFICE_RUNBOOK.md` - local document-server acceptance

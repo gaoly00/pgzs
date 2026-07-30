@@ -9,9 +9,67 @@ describe('database schema', () => {
         getDb().prepare(`DELETE FROM word_templates WHERE id IN (${placeholders})`).run(...ids);
     });
 
+    it('adds a unique normalized institution name index', () => {
+        const db = getDb();
+        const columns = db.prepare('PRAGMA table_info(tenants)').all() as { name: string }[];
+        const indexes = db.prepare('PRAGMA index_list(tenants)').all() as { name: string; unique: number }[];
+        expect(columns.some((column) => column.name === 'normalized_name')).toBe(true);
+        expect(indexes).toContainEqual(expect.objectContaining({
+            name: 'idx_tenants_normalized_name',
+            unique: 1,
+        }));
+    });
+
+    it('adds the optional user display name column', () => {
+        const columns = getDb().prepare('PRAGMA table_info(users)').all() as { name: string }[];
+        expect(columns.some((column) => column.name === 'display_name')).toBe(true);
+    });
+
     it('adds tenant metadata to word templates', () => {
         const columns = getDb().prepare('PRAGMA table_info(word_templates)').all() as { name: string }[];
         expect(columns.some((column) => column.name === 'tenant_id')).toBe(true);
+    });
+
+    it('adds method profile metadata to bindings and submissions', () => {
+        const db = getDb();
+        const bindingColumns = db.prepare('PRAGMA table_info(project_solution_bindings)').all() as { name: string }[];
+        const submissionColumns = db.prepare('PRAGMA table_info(submission_packages)').all() as { name: string }[];
+        for (const name of ['method_profile_id', 'method_selection', 'method_reason']) {
+            expect(bindingColumns.some((column) => column.name === name)).toBe(true);
+            expect(submissionColumns.some((column) => column.name === name)).toBe(true);
+        }
+    });
+
+    it('adds submission assignment metadata and its lookup index', () => {
+        const db = getDb();
+        const columns = db.prepare('PRAGMA table_info(submission_packages)').all() as { name: string }[];
+        const indexes = db.prepare('PRAGMA index_list(submission_packages)').all() as { name: string }[];
+        for (const name of ['assignee_id', 'assigned_by', 'assigned_at']) {
+            expect(columns.some((column) => column.name === name)).toBe(true);
+        }
+        expect(indexes).toContainEqual(expect.objectContaining({
+            name: 'idx_submission_packages_assignee',
+        }));
+    });
+
+    it('creates immutable review return artifact storage', () => {
+        const db = getDb();
+        const columns = db.prepare('PRAGMA table_info(review_return_artifacts)').all() as { name: string }[];
+        const indexes = db.prepare('PRAGMA index_list(review_return_artifacts)').all() as { name: string }[];
+        for (const name of [
+            'source_submission_package_id',
+            'base_calculation_hash',
+            'base_report_hash',
+            'reviewed_calculation_hash',
+            'reviewed_report_hash',
+            'manifest_hash',
+            'package_path',
+        ]) {
+            expect(columns.some((column) => column.name === name)).toBe(true);
+        }
+        expect(indexes).toContainEqual(expect.objectContaining({
+            name: 'idx_review_return_artifacts_project',
+        }));
     });
 
     it('filters word templates by tenant while keeping legacy templates visible', () => {

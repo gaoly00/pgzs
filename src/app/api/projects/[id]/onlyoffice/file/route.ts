@@ -1,20 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/auth/with-auth';
-import { getProject } from '@/lib/repositories/project-repo';
 import {
-  ensureOnlyOfficeReport,
   hasOnlyOfficeMainReport,
   readOnlyOfficeReportBody,
 } from '@/lib/onlyoffice-document-store';
 import { verifyOnlyOfficeToken } from '@/lib/onlyoffice-token';
+import { resolveOnlyOfficeProjectAccess } from '@/lib/onlyoffice-access';
 
-function docxResponse(projectId: string): Response {
-  return new Response(readOnlyOfficeReportBody(projectId), {
-    headers: {
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'Cache-Control': 'no-store',
-    },
-  });
+function safeDownloadName(value: string): string {
+  const normalized = value.replace(/[\\/:*?"<>|\r\n]+/g, '-').trim();
+  return normalized || '估价报告';
+}
+
+function docxResponse(
+  tenantId: string,
+  projectId: string,
+  downloadName?: string,
+): Response {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'Cache-Control': 'no-store',
+  };
+  if (downloadName) {
+    const fileName = `${safeDownloadName(downloadName)}.docx`;
+    headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+  }
+  return new Response(readOnlyOfficeReportBody(tenantId, projectId), { headers });
 }
 
 const authedGet = withAuth(async (
@@ -23,14 +34,20 @@ const authedGet = withAuth(async (
   { params }: { params: Promise<{ id: string }> },
 ) => {
   const { id: projectId } = await params;
-  const project = getProject(session.tenantId, projectId, session.userId);
+  const accessPolicy = resolveOnlyOfficeProjectAccess(session.tenantId, projectId, session.userId);
 
-  if (!project) {
+  if (!accessPolicy) {
     return NextResponse.json({ error: '项目不存在' }, { status: 404 });
   }
 
-  await ensureOnlyOfficeReport(project);
-  return docxResponse(projectId);
+  if (!hasOnlyOfficeMainReport(session.tenantId, projectId)) {
+    return NextResponse.json({ error: '报告文件不存在，请先绑定机构方案' }, { status: 404 });
+  }
+  return docxResponse(
+    session.tenantId,
+    projectId,
+    accessPolicy.project.name || '估价报告',
+  );
 });
 
 export async function GET(
@@ -38,13 +55,18 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   const { id: projectId } = await context.params;
+  const tenantId = request.nextUrl.searchParams.get('tenant');
+  const actorId = request.nextUrl.searchParams.get('actor');
   const access = request.nextUrl.searchParams.get('access');
 
-  if (verifyOnlyOfficeToken(projectId, access)) {
-    if (!hasOnlyOfficeMainReport(projectId)) {
+  if (tenantId
+    && actorId
+    && verifyOnlyOfficeToken(projectId, access, `report:${tenantId}:${actorId}`)
+    && resolveOnlyOfficeProjectAccess(tenantId, projectId, actorId)) {
+    if (!hasOnlyOfficeMainReport(tenantId, projectId)) {
       return NextResponse.json({ error: '报告文件不存在' }, { status: 404 });
     }
-    return docxResponse(projectId);
+    return docxResponse(tenantId, projectId);
   }
 
   return authedGet(request, context);

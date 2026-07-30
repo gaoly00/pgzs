@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fortune-sheet/react/dist/index.css";
 
 @plugin "@tailwindcss/typography";
 
@@ -322,17 +321,6 @@
   .skeleton {
     @apply rounded-md bg-muted animate-pulse;
   }
-}
-
-/* ========= FortuneSheet ========= */
-
-.fortune-sheet .fs-toolbar,
-.fortune-sheet .luckysheet-toolbar {
-  width: 100% !important;
-  max-width: 100% !important;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
-  white-space: nowrap !important;
 }
 
 /* Live Placeholder — 值样式 */

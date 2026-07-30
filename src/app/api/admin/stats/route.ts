@@ -21,21 +21,17 @@ export const GET = withAuth(async (_request, session) => {
         'SELECT project_type, COUNT(*) as count FROM projects WHERE tenant_id = ? GROUP BY project_type'
     ).all(tenantId) as { project_type: string; count: number }[];
 
-    // 按阶段统计 — status 是 JSON 字符串
-    const allProjects = db.prepare(
-        'SELECT status FROM projects WHERE tenant_id = ?'
-    ).all(tenantId) as { status: string }[];
-
-    const phaseDistribution: Record<string, number> = {};
-    for (const row of allProjects) {
-        try {
-            const status = JSON.parse(row.status || '{}');
-            const phase = status.phase || 'draft';
-            phaseDistribution[phase] = (phaseDistribution[phase] || 0) + 1;
-        } catch {
-            phaseDistribution['draft'] = (phaseDistribution['draft'] || 0) + 1;
-        }
-    }
+    const projectsByWorkflow = db.prepare(
+        `SELECT COALESCE(b.workflow_state, 'unbound') AS workflow_state, COUNT(*) AS count
+         FROM projects p
+         LEFT JOIN project_solution_bindings b
+           ON b.project_id = p.id AND b.tenant_id = p.tenant_id
+         WHERE p.tenant_id = ?
+         GROUP BY COALESCE(b.workflow_state, 'unbound')`
+    ).all(tenantId) as { workflow_state: string; count: number }[];
+    const phaseDistribution = Object.fromEntries(
+        projectsByWorkflow.map((row) => [row.workflow_state, row.count]),
+    );
 
     // 用户统计
     const userCount = (db.prepare(

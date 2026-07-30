@@ -72,6 +72,26 @@ export function getProject(tenantId: string, projectId: string, userId: string):
     return rowToProject(row);
 }
 
+/**
+ * Read-only project lookup used by project layout and review screens.
+ * Reviewers/managers may read projects in their own tenant; valuers remain owner-scoped.
+ * Never use this helper for update, delete, or mutable document operations.
+ */
+export function getProjectForReadAccess(
+    tenantId: string,
+    projectId: string,
+    userId: string,
+    role: string,
+): ServerProject | null {
+    if (role !== 'reviewer' && role !== 'manager' && role !== 'admin') {
+        return getProject(tenantId, projectId, userId);
+    }
+    const row = getDb().prepare(
+        'SELECT * FROM projects WHERE tenant_id = ? AND id = ?',
+    ).get(tenantId, projectId) as any;
+    return row ? rowToProject(row) : null;
+}
+
 /** 创建项目（强制写入 userId） */
 export function createProject(tenantId: string, userId: string, project: ServerProject): void {
     const db = getDb();
@@ -161,5 +181,21 @@ export function deleteProject(tenantId: string, projectId: string, userId: strin
         return true;
     });
 
+    return deleteWithRelatedData();
+}
+
+/** Delete a tenant project after the caller has already enforced an elevated role. */
+export function deleteTenantProject(tenantId: string, projectId: string): boolean {
+    const db = getDb();
+    const deleteWithRelatedData = db.transaction(() => {
+        const result = db.prepare(
+            'DELETE FROM projects WHERE id = ? AND tenant_id = ?'
+        ).run(projectId, tenantId);
+        if (result.changes === 0) return false;
+
+        db.prepare('DELETE FROM sheets WHERE tenant_id = ? AND project_id = ?').run(tenantId, projectId);
+        db.prepare('DELETE FROM snapshots WHERE project_id = ?').run(projectId);
+        return true;
+    });
     return deleteWithRelatedData();
 }

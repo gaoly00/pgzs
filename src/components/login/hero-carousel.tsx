@@ -79,17 +79,19 @@ export function HeroCarousel() {
     <>
       {/* 轮播背景图 */}
       {SLIDES.map((s, i) => (
-        <Image
-          key={s.src}
-          src={s.src || "/placeholder.svg"}
-          alt={s.alt}
-          fill
-          priority={i === 0}
-          className={cn(
-            "object-cover transition-opacity duration-1000 ease-in-out",
-            i === active ? "opacity-100" : "opacity-0",
-          )}
-        />
+        <div key={s.src} className="absolute inset-0">
+          <Image
+            src={s.src}
+            alt={s.alt}
+            fill
+            sizes="(min-width: 1024px) 58vw, 100vw"
+            priority={i === 0}
+            className={cn(
+              "object-cover transition-opacity duration-1000 ease-in-out",
+              i === active ? "opacity-100" : "opacity-0",
+            )}
+          />
+        </div>
       ))}
 
       {/* 渐变遮罩 — 深色覆盖 */}

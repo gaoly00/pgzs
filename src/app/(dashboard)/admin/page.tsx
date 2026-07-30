@@ -13,7 +13,6 @@ import {
     FileSpreadsheet,
     Users,
     ArrowRight,
-    Database,
     FileText,
     Building2,
     Activity,
@@ -21,10 +20,10 @@ import {
     Loader2,
     TrendingUp,
     Clock,
+    Library,
 } from 'lucide-react';
 import { RequireRole, useCurrentUser } from '@/components/auth/require-role';
 import { apiGet } from '@/lib/api-client';
-import { PROJECT_PHASES } from '@/types';
 import { PageShell, StatCard, StatusBadge } from '@/components/layout/page-shell';
 
 interface StatsData {
@@ -69,14 +68,33 @@ const PHASE_BAR: Record<string, string> = {
     gray: 'bg-muted-foreground',
 };
 
+const WORKFLOW_PHASES = [
+    { key: 'unbound', label: '未绑定', color: 'gray' },
+    { key: 'working', label: '作业中', color: 'blue' },
+    { key: 'review_pending', label: '待复审', color: 'amber' },
+    { key: 'review_returned', label: '复审退回', color: 'slate' },
+    { key: 'final_pending', label: '待终审', color: 'amber' },
+    { key: 'final_returned', label: '终审退回', color: 'slate' },
+    { key: 'approved', label: '已批准', color: 'emerald' },
+    { key: 'issued', label: '已出具', color: 'emerald' },
+    { key: 'invalidated', label: '审批失效', color: 'gray' },
+];
+
 /* ── Admin entry cards — all use semantic tokens ── */
 const ADMIN_CARDS = [
     {
         href: '/admin/templates',
-        title: '模板管理',
-        description: '管理 Excel 工作簿模板和 Word 报告模板',
+        title: '机构方案',
+        description: '管理 Excel、Word、_SmartVal 契约与方案发布版本',
         icon: FileSpreadsheet,
         tone: 'info' as const,
+    },
+    {
+        href: '/admin/content',
+        title: '报告内容库',
+        description: '维护区位、市场时段、方法说明和法规政策版本',
+        icon: Library,
+        tone: 'success' as const,
     },
     {
         href: '/admin/users',
@@ -91,13 +109,6 @@ const ADMIN_CARDS = [
         description: '查看系统操作审计日志记录',
         icon: FileText,
         tone: 'success' as const,
-    },
-    {
-        href: '/admin/migrate',
-        title: '数据迁移',
-        description: '一键将本地缓存项目迁移至服务端',
-        icon: Database,
-        tone: 'warning' as const,
     },
 ];
 
@@ -140,7 +151,7 @@ function AdminHubContent() {
         return `${days} 天前`;
     };
 
-    const completedCount = stats ? (stats.projects.byPhase['completed'] || 0) + (stats.projects.byPhase['archived'] || 0) : 0;
+    const completedCount = stats ? (stats.projects.byPhase['approved'] || 0) + (stats.projects.byPhase['issued'] || 0) : 0;
     const completionRate = stats && stats.projects.total > 0 ? Math.round((completedCount / stats.projects.total) * 100) : 0;
 
     return (
@@ -214,7 +225,7 @@ function AdminHubContent() {
                                         </CardTitle>
                                     </CardHeader>
                                     <CardContent className="space-y-2">
-                                        {PROJECT_PHASES.map((phase) => {
+                                        {WORKFLOW_PHASES.map((phase) => {
                                             const count = stats.projects.byPhase[phase.key] || 0;
                                             const percent = stats.projects.total > 0 ? (count / stats.projects.total * 100) : 0;
                                             const barColor = PHASE_BAR[phase.color] || 'bg-muted-foreground';

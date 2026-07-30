@@ -29,8 +29,8 @@ async function request<T>(url: string, init?: RequestInit): Promise<ApiResult<T>
     }
 }
 
-export function apiGet<T>(url: string): Promise<ApiResult<T>> {
-    return request<T>(url);
+export function apiGet<T>(url: string, init?: RequestInit): Promise<ApiResult<T>> {
+    return request<T>(url, init);
 }
 
 export function apiPost<T>(url: string, body?: unknown): Promise<ApiResult<T>> {

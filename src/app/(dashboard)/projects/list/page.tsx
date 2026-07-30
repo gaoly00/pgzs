@@ -43,35 +43,12 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Card, CardContent } from "@/components/ui/card"
 import { apiGet } from "@/lib/api-client"
+import {
+  PROJECT_LIST_STAGE_CONFIG,
+  PROJECT_LIST_STAGE_OPTIONS,
+  resolveProjectListStage,
+} from "@/lib/project-list-stage"
 import type { Project } from "@/types"
-
-// ── 阶段映射 ──
-const PHASE_LABEL: Record<string, string> = {
-  draft: "草稿",
-  "data-entry": "数据录入",
-  "pending-review": "待审核",
-  completed: "已完成",
-  archived: "已归档",
-}
-
-const PHASE_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-  draft: "secondary",
-  "data-entry": "default",
-  "pending-review": "destructive",
-  completed: "outline",
-  archived: "secondary",
-}
-
-function phaseProgress(phase: string): number {
-  const map: Record<string, number> = {
-    draft: 10,
-    "data-entry": 35,
-    "pending-review": 75,
-    completed: 100,
-    archived: 100,
-  }
-  return map[phase] ?? 10
-}
 
 function fmtDate(iso: string): string {
   if (!iso) return "—"
@@ -130,7 +107,7 @@ export default function ProjectListPage() {
       )
     }
     if (phaseFilter !== "全部") {
-      result = result.filter((p) => (p.status?.phase || "draft") === phaseFilter)
+      result = result.filter((p) => resolveProjectListStage(p) === phaseFilter)
     }
     if (purposeFilter !== "全部") {
       result = result.filter((p) => p.basicInfo?.valuationPurpose === purposeFilter)
@@ -182,8 +159,10 @@ export default function ProjectListPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="全部">所有阶段</SelectItem>
-                {Object.entries(PHASE_LABEL).map(([key, label]) => (
-                  <SelectItem key={key} value={key}>{label}</SelectItem>
+                {PROJECT_LIST_STAGE_OPTIONS.map((stage) => (
+                  <SelectItem key={stage} value={stage}>
+                    {PROJECT_LIST_STAGE_CONFIG[stage].label}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -273,8 +252,8 @@ export default function ProjectListPage() {
                     </TableRow>
                   ) : (
                     filtered.map((p) => {
-                      const phase = p.status?.phase || "draft"
-                      const progress = phaseProgress(phase)
+                      const phase = resolveProjectListStage(p)
+                      const phaseConfig = PROJECT_LIST_STAGE_CONFIG[phase]
                       return (
                         <TableRow key={p.id}>
                           <TableCell className="font-mono text-xs text-muted-foreground">
@@ -295,15 +274,15 @@ export default function ProjectListPage() {
                             {p.basicInfo?.valuationPurpose || "—"}
                           </TableCell>
                           <TableCell>
-                            <Badge variant={PHASE_VARIANT[phase] ?? "secondary"}>
-                              {PHASE_LABEL[phase] ?? phase}
+                            <Badge variant={phaseConfig.badgeVariant}>
+                              {phaseConfig.label}
                             </Badge>
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-2">
-                              <Progress value={progress} className="h-1.5 w-24" />
+                              <Progress value={phaseConfig.progress} className="h-1.5 w-24" />
                               <span className="text-xs tabular-nums text-muted-foreground w-8">
-                                {progress}%
+                                {phaseConfig.progress}%
                               </span>
                             </div>
                           </TableCell>

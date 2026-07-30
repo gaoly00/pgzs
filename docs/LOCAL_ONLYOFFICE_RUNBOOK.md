@@ -1,149 +1,183 @@
-# ONLYOFFICE 本地通电验收 Runbook
+# Local ONLYOFFICE acceptance runbook
 
-日期：2026-06-28
-适用：SmartVal Milestone 1 本地开发验收
+Date: 2026-07-19
+Scope: current Excel, Word, review, and issuance workflow on Windows with Docker Desktop
 
-## 1. 前置条件
+## 1. Prerequisites
 
-本机需要安装并启动 Docker Desktop。
+- Docker Desktop is installed and running.
+- SmartVal dependencies are installed with `npm install`.
+- A real institution `.xlsx` and matching `.docx` are available for final compatibility acceptance.
+- The workbook is standard `.xlsx` without VBA, external workbook links, or third-party plugins.
 
-当前开发工作区的 shell 环境没有检测到 `docker` 命令，因此容器启动需要在 Windows PowerShell、CMD 或 Docker Desktop 自带终端中执行。
+## 2. SmartVal configuration
 
-## 2. .env.local 本地配置
-
-请在 `.env.local` 中加入以下配置。生产环境必须更换密钥。
+Add these values to `.env.local`:
 
 ```env
+SESSION_SECRET=<required-random-secret>
+ADMIN_RESET_SECRET=<admin-reset-secret>
 NEXT_PUBLIC_ONLYOFFICE_DOCS_URL=http://localhost:8080
 ONLYOFFICE_PUBLIC_APP_URL=http://host.docker.internal:3000
-ONLYOFFICE_CALLBACK_SECRET=smartval-dev-onlyoffice-secret-change-in-production
+ONLYOFFICE_CALLBACK_SECRET=<separate-random-secret>
 ```
 
-说明：
+- The browser loads ONLYOFFICE from `NEXT_PUBLIC_ONLYOFFICE_DOCS_URL`.
+- The document server downloads files and posts callbacks through `ONLYOFFICE_PUBLIC_APP_URL`.
+- In Docker Desktop, `host.docker.internal` points from the container to the Windows host. Container `localhost` does not.
+- `ONLYOFFICE_CALLBACK_SECRET` falls back to `SESSION_SECRET`, but keep them separate outside local development.
+- Scoped file/callback tokens currently have no expiry. Routes re-check the actor, tenant, project, and current edit permission on every request; still keep the URLs private and rotate secrets deliberately.
 
-- `NEXT_PUBLIC_ONLYOFFICE_DOCS_URL`：浏览器访问 ONLYOFFICE Docs 的地址。
-- `ONLYOFFICE_PUBLIC_APP_URL`：ONLYOFFICE 容器回访 SmartVal Next.js 的地址。
-- Windows Docker Desktop 中，容器内访问宿主机通常使用 `host.docker.internal`，不要使用容器内的 `localhost` 回访 Next.js。
+## 3. Start services
 
-## 3. 启动 ONLYOFFICE Docs 容器
-
-为了同时兼容 CMD 和 PowerShell，不要把两条 Docker 命令用 `&` 连在一行。请分两步执行。
-
-第一步：清理可能残留的同名容器。如果提示找不到容器，可以忽略。
+Remove a stale local document-server container if necessary:
 
 ```cmd
 docker rm -f smartval-onlyoffice
 ```
 
-第二步：启动 ONLYOFFICE Docs。
+Start ONLYOFFICE Docs. The current SmartVal integration uses its own scoped callback URL signatures and does not sign the full ONLYOFFICE config JWT, so built-in JWT must be disabled:
 
 ```cmd
 docker run -d --name smartval-onlyoffice -p 8080:80 --restart=unless-stopped -e JWT_ENABLED=false onlyoffice/documentserver
 ```
 
-说明：
-
-- 使用 `8080:80`，避免占用本机 80 端口。
-- Milestone 1 当前使用 SmartVal 自己的 `access` 签名保护 file/callback，先关闭 ONLYOFFICE 内置 JWT，避免两套签名机制同时干扰本地验收。
-- 后续生产环境再统一接 ONLYOFFICE JWT。
-
-## 4. 启动 SmartVal
-
-在项目根目录执行：
+Start SmartVal in the project directory:
 
 ```cmd
 npm.cmd run dev
 ```
 
-浏览器打开：
+Check both endpoints:
 
 ```text
 http://localhost:3000
-```
-
-ONLYOFFICE 欢迎页检查：
-
-```text
 http://localhost:8080
 ```
 
-## 5. DoD 验收步骤
+## 4. Prepare institution versions
 
-### A. 首次进入
+1. Sign in as an administrator or manager.
+2. Open `/admin/templates` and create a solution draft.
+3. Upload the institution `calculation.xlsx` and matching `report.docx` template.
+4. Publish the solution. Publication must pass file validation, `_SmartVal` workbook preflight, and Word block-placeholder validation.
+5. Optionally publish fixed/regional/market/method/policy content under `/admin/content`.
 
-进入一个没有报告文件的项目报告页。
+Do not continue if publication reports missing contract keys, invalid ranges, external references, or missing Word placeholders.
 
-期望：
+## 5. Initialize a project
 
-```text
-data/documents/default/{projectId}/report.docx
-```
-
-被自动生成，页面中间打开 ONLYOFFICE，右侧显示数据货架。
-
-### B. 文本编号不污染
-
-在右侧货架检查不动产权证号、项目编号、联系电话等字段。
-
-期望：
+1. Open `/projects/new`.
+2. Select the published institution solution and create the project.
+3. Confirm these isolated project files exist:
 
 ```text
-11221 -> 11221
+data/documents/{tenantId}/{projectId}/calculation.xlsx
+data/documents/{tenantId}/{projectId}/report.docx
+data/documents/{tenantId}/{projectId}/solution-source.json
 ```
 
-不能显示为：
+Changing a project file must not modify the published files under `data/solutions`.
+
+## 6. Excel acceptance
+
+Open the project `/calculation` route.
+
+Verify:
+
+- ONLYOFFICE Spreadsheet loads the actual multi-sheet workbook;
+- formulas, merged cells, number formats, named ranges, row/column sizing, and print areas render correctly;
+- formulas recalculate in ONLYOFFICE and their saved cached values are visible to SmartVal extraction;
+- the `_SmartVal` sheet and semantic keys are intact;
+- editing and forced save update `calculation.xlsx`;
+- reopening the route retains the saved value;
+- replacing an existing workbook creates a previous version under `Versions/Calculation`;
+- reviewer or pending/approved workflow states open the workbook in view mode.
+
+This is the required real-XLSX gate. Generated automated fixtures cannot validate an institution workbook's formulas or presentation fidelity.
+
+## 7. Word acceptance
+
+Open `/report`.
+
+Verify:
+
+- ONLYOFFICE Document Editor loads the project `report.docx`;
+- styles, page setup, headers/footers, tables, fields, and print layout render correctly;
+- a manual edit saves through the callback and survives reopening;
+- a generated report draft does not overwrite the main report automatically;
+- explicitly adopting a draft backs up the old report before replacing it;
+- reviewer mode exposes review/comment behavior only during the applicable pending stage.
+
+## 8. Review and issuance acceptance
+
+Use `/review` with separate valuer, reviewer, and manager/admin accounts:
+
+1. As valuer, submit review and confirm package sequence 1 is created.
+2. As reviewer, add an issue and confirm approval is blocked while it is open.
+3. Resolve the issue, then approve review.
+4. As valuer, submit final review and confirm package sequence 2 is created.
+5. As manager/admin, approve final review.
+6. Change either Office file and confirm approval becomes invalidated; repeat submission/approval as needed.
+7. With unchanged approved files, formally issue and confirm an `issuance` package is created with status `issued`.
+8. Confirm all package integrity indicators are valid and the issuance predecessor hashes match the approved final-review hashes.
+
+Each package directory must contain:
 
 ```text
-1.12万
+calculation.xlsx
+report.docx
+extraction.json
+preflight.json
+content.json
+review.json
+manifest.json
 ```
 
-### C. 真实存盘
+## 9. Automated checks
 
-在 ONLYOFFICE Word 中修改一句话，等待 10-15 秒或关闭页面。
+Run before the manual browser gate:
 
-期望：
+```cmd
+npm.cmd test -- --run
+npm.cmd run lint
+npm.cmd run build
+```
 
-- `report.docx` 修改时间更新。
-- 重新进入页面后，手工修改内容仍存在。
+The focused cross-layer regression is:
 
-### D. 主稿保护
+```cmd
+npm.cmd test -- --run src/lib/__tests__/solution-to-issuance.integration.test.ts
+```
 
-回到测算页或基础信息页修改数据，再进入报告页。
+## 10. Troubleshooting
 
-期望：
+### Download failed
 
-- `report.docx` 不被重新生成。
-- 用户手工修改过的文字仍存在。
-- 如需最新数据，只能点“生成最新草稿”，草稿进入 `Generated/`。
-
-## 6. 常见问题
-
-### ONLYOFFICE 显示 Download failed
-
-优先检查 `.env.local`：
+Confirm the document server can reach SmartVal:
 
 ```env
 ONLYOFFICE_PUBLIC_APP_URL=http://host.docker.internal:3000
 ```
 
-不要写成：
+Do not use `http://localhost:3000` for a Docker Desktop container callback.
 
-```env
-ONLYOFFICE_PUBLIC_APP_URL=http://localhost:3000
-```
+### Save callback fails
 
-因为容器里的 `localhost` 指的是容器自己，不是 Windows 宿主机。
+Confirm `ONLYOFFICE_CALLBACK_SECRET` did not change while the editor was open, then reload the editor to obtain new signed file/callback URLs. Check SmartVal logs for download or file validation errors.
 
-### 端口 8080 被占用
+### Port 8080 is occupied
 
-改用其他端口，例如：
+Map another host port and update the browser-facing URL together:
 
 ```cmd
 docker run -d --name smartval-onlyoffice -p 8081:80 --restart=unless-stopped -e JWT_ENABLED=false onlyoffice/documentserver
 ```
 
-同时修改：
-
 ```env
 NEXT_PUBLIC_ONLYOFFICE_DOCS_URL=http://localhost:8081
 ```
+
+### Production deployment
+
+Do not expose the local configuration unchanged. Use TLS, persistent volumes, strong secrets, restricted ingress between services, backups for both SQLite and `data/documents`, and a documented ONLYOFFICE version. The current local-filesystem model supports one SmartVal application node unless a shared storage/coordination layer is added.
