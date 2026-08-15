@@ -263,3 +263,170 @@
 - Review/final-review assignee choices, assigned-task rows, submission actors, return reviewers, and workflow history display `姓名（账号）`; identical fallback values are shown once and missing historical users fall back to their stored IDs.
 - Focused verification passed: 10 files / 52 tests. Full verification passed: 46 files / 228 tests, TypeScript, encoding, lint with 0 errors (existing warnings only), and production build.
 - The development server was restarted at `http://localhost:3000`; desktop and 390px mobile registration layouts were visually checked with no horizontal overflow or browser console errors.
+
+## Phase 66 - ONLYOFFICE Local Service Recovery
+
+- [x] Restore Docker command access for the current Windows user.
+- [x] Inspect the dedicated ONLYOFFICE document server and align the configured port.
+- [x] Align the browser security policy with the active ONLYOFFICE port.
+- [x] Restart the application and verify the browser-loadable editor endpoint and integration configuration.
+
+### Review
+
+- Docker Desktop is healthy and the `smartval-onlyoffice` container is running with `JWT_ENABLED=false`.
+- The existing container publishes port `18080`, so `.env.local` now correctly uses `http://localhost:18080` instead of the unused `8080` port.
+- The document-server health check returned HTTP 200 with `true`; its browser editor script returned HTTP 200; the restarted SmartVal login page returned HTTP 200 on port 3000.
+- The application security policy now permits ONLYOFFICE scripts, editor frames, and realtime connections on port `18080`; the restarted login response was verified to contain those exact directives.
+
+## Phase 67 - ONLYOFFICE Private-Network Download Recovery
+
+- [x] Confirm the editor popup and download failure from the ONLYOFFICE logs.
+- [x] Recreate the local document-server container with private-IP access enabled while preserving its volumes.
+- [x] Verify document download and callback access from the document server.
+- [x] Record the persistent local setup in the runbook.
+
+### Review
+
+- The popup was caused by ONLYOFFICE 9.4 rejecting `host.docker.internal` after it resolved to Docker Desktop's private IP `192.168.65.254`; the document download and callback requests were blocked before reaching SmartVal.
+- The replacement `smartval-onlyoffice` container preserves the original data volumes and port `18080`, and adds the supported `ALLOW_PRIVATE_IP_ADDRESS=true` setting.
+- The document server health check passed, its effective local configuration reports `allowPrivateIPAddress: true`, and an internal SmartVal page conversion completed successfully.
+- A read-only conversion of the exact project `calculation.xlsx` URL that previously failed completed at 100%, proving the authenticated workbook download path is restored.
+- `README.md` and `docs/LOCAL_ONLYOFFICE_RUNBOOK.md` now use port `18080` and include the required private-IP setting in Docker commands.
+
+## Phase 68 - Completed Review Tasks
+
+- [x] Return completed review and final-review tasks for the assigned reviewer.
+- [x] Show completed tasks below the pending review queue.
+- [x] Add regression coverage and verify the affected workflow.
+
+### Review
+
+- Completed review tasks are scoped to the assigned reviewer and include approved and returned review/final-review submissions.
+- The review task page now shows an `审核完成` table below the pending queue with completion time, result, and a link back to the review console.
+- Verification passed: focused UI and repository tests (13 tests), TypeScript, encoding, and lint with 0 errors (209 pre-existing warnings).
+
+## Phase 69 - Deduplicated Completed Review Projects
+
+- [x] Keep only the latest completed review result for each project and assigned reviewer.
+- [x] Verify returned-then-approved submissions appear as one project entry.
+
+### Review
+
+- The completed-task query now keeps the newest completed review or final-review record per project and assigned reviewer.
+- Verification passed: focused UI and repository tests (13 tests), TypeScript, encoding, and focused ESLint.
+
+## Phase 70 - Unified Review Version Timeline
+
+- [x] Remove the duplicate review-return version section.
+- [x] Show an inline download only when a returned review copy differs from its submission package.
+- [x] Verify the review page and affected workflow code.
+
+### Review
+
+- The immutable submission packages are now the sole version timeline.
+- A returned review copy appears only as an inline download on its source submission when its Word or Excel differs from that submission.
+- Verification passed: TypeScript, encoding, focused ESLint (0 errors; 3 existing warnings), and diff check.
+
+## Phase 71 - Approval Invalidation Recovery
+
+- [x] Allow final reviewers to invalidate an approved or issued project without a pending submission.
+- [x] Verify the project enters the editable invalidated state.
+
+### Review
+
+- Approval invalidation now bypasses the pending-submission guard and directly invalidates the approved or issued version.
+- Verification passed: workflow action regression test, TypeScript, encoding, and focused ESLint.
+
+## Phase 72 - Approval Invalidation Confirmation
+
+- [x] Require explicit confirmation before invalidating an approved or issued project.
+- [x] Explain the return-to-operator and re-review consequences in the confirmation dialog.
+- [x] Verify the review page compiles and passes static checks.
+
+### Review
+
+- The approval-invalidation action now opens a confirmation dialog before any workflow state changes.
+- The dialog explains that the project returns to the operator and must complete review and final review again after modification.
+- Verification passed: TypeScript, encoding, and focused ESLint (0 errors; 3 existing warnings).
+
+## Phase 73 - AI Pre-Review
+
+- [x] Add separate institution and personal AI service settings with encrypted server-side secrets and explicit usage scope.
+- [x] Add version-bound pre-review runs for the current project Word and Excel without scoring or compliance vetoes.
+- [x] Preserve deterministic workbook/report checks and add structured AI professional review using the imported review knowledge.
+- [x] Let valuers resolve findings or retain them with an explanation, while keeping advisory findings non-blocking.
+- [x] Require a completed current-version review before review submission when the institution policy enables the requirement.
+- [x] Freeze the AI review result and handling record into the immutable review submission metadata/package.
+- [x] Add configuration, tenant isolation, stale-result, submission-gate, and review-run regression coverage.
+- [x] Verify focused tests, TypeScript, encoding, lint, production build, authentication boundaries, and local runtime availability.
+
+### Review
+
+- Institution and personal AI credentials are stored separately and encrypted with AES-256-GCM. An administrator's personal credential is never resolved for another institution member.
+- The first provider adapter supports the official OpenAI Responses API only. Model responses use a strict findings schema, exclude scoring and compliance decisions, cap report/workbook/rule input and output sizes, and persist reported token usage.
+- Thirteen non-scoring server rule modules plus all six supplied specialist workflows are versioned in the runtime knowledge set. The original scoring-criteria module is excluded; scoring language inside other source material is explicitly disabled.
+- Deterministic checks cover Excel error values, external and missing-sheet references, weight totals, safe simple-formula recalculation, and explicit arithmetic in Word. AI review adds method reasoning, omissions, contradictions, terminology, and Word/Excel cross-check findings.
+- Review results bind the exact Word and Excel hashes. Errors and重点核对 findings require either a resolved status or a retained explanation; advice remains non-blocking. When the institution enables the policy, stale, failed, missing, or unhandled reviews block review submission.
+- The immutable review submission metadata includes the complete findings and handling snapshot but never a credential.
+- Verification passed: 10 focused AI/workflow tests, TypeScript, encoding (295 files), focused ESLint with zero warnings/errors, production build, anonymous API checks returning 401, and HTTP 200 from the restarted local runtime at `http://localhost:3000`.
+- A real OpenAI call was intentionally not executed because no user-authorized API key was supplied. The full repository test command exceeded five minutes without reporting a failed assertion; focused affected suites passed.
+
+## Phase 74 - DeepSeek AI Provider
+
+- [x] Add DeepSeek as an explicit institution and personal AI service provider.
+- [x] Keep DeepSeek credentials isolated from existing OpenAI credentials and require a new key when switching providers.
+- [x] Use the official DeepSeek Chat Completions endpoint and JSON output mode.
+- [x] Map DeepSeek findings and token usage into the existing AI review record and submission gate.
+- [x] Restrict the first DeepSeek version to the verified `deepseek-chat` model.
+- [x] Add adapter and provider-switch regression coverage.
+- [x] Verify TypeScript, encoding, focused lint/tests, production build, and the institution settings UI.
+
+### Review
+
+- Institution and personal settings can now select OpenAI or DeepSeek. Provider URLs are fixed to the official endpoints rather than accepting arbitrary server destinations.
+- DeepSeek uses `POST https://api.deepseek.com/chat/completions` with JSON output mode and produces the same structured finding schema as the OpenAI adapter.
+- Switching providers requires a new API key, preventing an OpenAI credential from being silently reused for DeepSeek or vice versa.
+- Verification passed: 12 focused tests, TypeScript, encoding (297 files), focused ESLint, production build, and the signed-in institution settings page. The page showed DeepSeek, `deepseek-chat`, the official endpoint, a masked credential, and no browser errors.
+- No live DeepSeek review request was sent during verification, so no token cost was incurred.
+
+## Phase 75 - Minimal AI Review Materials
+
+- [x] Replace full-report and full-workbook model input with locally selected topic packets.
+- [x] Redact common personal identifiers and attach report line or worksheet-row locations to every excerpt.
+- [x] Enforce per-packet size limits and review each packet independently.
+- [x] Aggregate usage and deduplicate findings without allowing a failed topic to appear completed.
+- [x] Add regression coverage proving irrelevant report content and original Office files are not sent.
+- [x] Verify focused tests, TypeScript, encoding, lint, production build, and the affected UI.
+
+### Review
+
+- Word and Excel originals, the complete report text, and the former full-workbook summary are no longer accepted by either provider adapter.
+- SmartVal now selects report lines and worksheet cells locally by review topic, records their source locations, masks common phone, ID-card, and bank-card patterns, and enforces per-packet and overall material limits.
+- Foundation, rights, cross-check, selected-method, and applicable specialist packets are reviewed sequentially. Any topic failure marks the entire run failed; successful results aggregate token usage and remove exact duplicate findings.
+- Regression fixtures place unique private markers in irrelevant report and workbook content and prove those markers never enter provider requests. OpenAI and DeepSeek request tests also prove only packet fields are sent.
+- Verification passed: 16 focused tests, TypeScript, encoding (300 files), focused ESLint, production build, and signed-in browser checks of the institution settings and project review pages. No live model request was sent and no token cost was incurred.
+
+## Phase 76 - ONLYOFFICE Tab-Switch Reuse
+
+- [x] Keep the active Excel and Word editor instances when switching between project tabs.
+- [x] Rebuild an editor only when its document target or editing context changes.
+- [x] Add tab-switch regression coverage and verify the affected code.
+
+### Review
+
+- Routine workflow refreshes no longer recreate ONLYOFFICE. The editor is rebuilt only for a different review submission, workflow editing state, explicit retry, or initial load.
+- Regression coverage confirms that Excel and Word each remain at one configuration request and one editor construction across a tab switch, while a workflow editing-context change deliberately recreates Excel.
+- Verification passed: focused lifecycle tests (3), TypeScript, encoding, focused ESLint (0 errors; existing warnings only), and diff check.
+
+## Phase 77 - Retired Runtime Cleanup
+
+- [x] Remove source modules that have no runtime entry or source reference.
+- [x] Verify the application after removing retired modules.
+- [x] Remove packages left unused by the retired modules and verify again.
+
+### Review
+
+- Removed retired dashboard, map, benchmark-land, unused editor extension, layout, coordinate utility, and OnlyOffice editor-cache modules, together with the cache-only test.
+- Removed the 23 package dependencies used exclusively by those retired modules.
+- Kept compatibility-sensitive database tables and historical data paths intact.
+- Verification passed: production build, full Vitest suite (51 files / 245 tests), ESLint (0 errors; 179 pre-existing warnings), encoding scan, and diff check.
