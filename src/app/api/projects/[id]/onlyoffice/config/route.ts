@@ -76,6 +76,9 @@ export const GET = withAuth(async (
           compactHeader: true,
           compactToolbar: false,
           toolbarHideFileName: true,
+          ...(accessPolicy.canReviewReport
+            ? { review: { trackChanges: false, reviewDisplay: 'markup' } }
+            : {}),
           logo: {
             visible: false,
           },

@@ -8,6 +8,7 @@ const DOCUMENT_ROOT = path.join(process.cwd(), 'data', 'documents');
 const PACKAGE_PAYLOAD_FILES = [
   'calculation.xlsx',
   'report.docx',
+  'report.pdf',
   'extraction.json',
   'preflight.json',
   'content.json',
@@ -21,6 +22,7 @@ export interface SubmissionPackageFiles {
   packagePath: string;
   calculationHash: string;
   reportHash: string;
+  pdfHash?: string;
   manifestHash: string;
   manifest: SubmissionManifest;
 }
@@ -28,10 +30,11 @@ export interface SubmissionPackageFiles {
 export interface SubmissionPackageDocuments {
   calculationBytes: Buffer;
   reportBytes: Buffer;
+  pdfBytes?: Buffer;
 }
 
 export interface SubmissionManifest {
-  schemaVersion: 1 | 2;
+  schemaVersion: 1 | 2 | 3;
   submissionId: string;
   projectId: string;
   tenantId: string;
@@ -85,6 +88,7 @@ export function createImmutableSubmissionPackage(input: {
   methodReason?: string | null;
   calculationBytes: Buffer;
   reportBytes: Buffer;
+  pdfBytes?: Buffer;
   extraction: unknown;
   preflight: unknown;
   content: unknown;
@@ -101,6 +105,7 @@ export function createImmutableSubmissionPackage(input: {
   const payloads: Record<string, Buffer> = {
     'calculation.xlsx': input.calculationBytes,
     'report.docx': input.reportBytes,
+    ...(input.pdfBytes !== undefined ? { 'report.pdf': input.pdfBytes } : {}),
     'extraction.json': jsonBytes(input.extraction),
     'preflight.json': jsonBytes(input.preflight),
     'content.json': jsonBytes(input.content),
@@ -109,7 +114,7 @@ export function createImmutableSubmissionPackage(input: {
   try {
     for (const [name, bytes] of Object.entries(payloads)) writeFileSync(path.join(tempDir, name), bytes, { flag: 'wx' });
     const manifest: SubmissionManifest = {
-      schemaVersion: 2,
+      schemaVersion: input.pdfBytes !== undefined ? 3 : 2,
       submissionId: input.id,
       projectId: input.projectId,
       tenantId: input.tenantId,
@@ -131,6 +136,7 @@ export function createImmutableSubmissionPackage(input: {
       packagePath: path.relative(process.cwd(), finalDir).replace(/\\/g, '/'),
       calculationHash: sha256(input.calculationBytes),
       reportHash: sha256(input.reportBytes),
+      ...(input.pdfBytes !== undefined ? { pdfHash: sha256(input.pdfBytes) } : {}),
       manifestHash: sha256(manifestBytes),
       manifest,
     };
@@ -165,6 +171,7 @@ export function verifyImmutableSubmissionPackage(
     stage?: SubmissionStage;
     calculationHash?: string;
     reportHash?: string;
+    pdfHash?: string;
     methodProfileId?: string | null;
     methodSelection?: MethodKey[];
   },
@@ -186,6 +193,9 @@ export function verifyImmutableSubmissionPackage(
   }
   if (expected?.reportHash && manifest.files?.['report.docx']?.sha256 !== expected.reportHash) {
     errors.push('report.docx 登记 hash 不一致');
+  }
+  if (expected?.pdfHash && manifest.files?.['report.pdf']?.sha256 !== expected.pdfHash) {
+    errors.push('report.pdf 登记 hash 不一致');
   }
   if (expected && 'methodProfileId' in expected && manifest.methodProfileId !== expected.methodProfileId) {
     errors.push('methodProfileId does not match');
@@ -219,7 +229,7 @@ export function readImmutableSubmissionDocuments(packagePath: string): Submissio
   const root = path.resolve(DOCUMENT_ROOT);
   if (!dir.startsWith(`${root}${path.sep}`)) throw new Error('提交包路径无效');
 
-  const readDocument = (name: 'calculation.xlsx' | 'report.docx'): Buffer => {
+  const readDocument = (name: 'calculation.xlsx' | 'report.docx' | 'report.pdf'): Buffer => {
     const filePath = path.join(dir, name);
     if (!existsSync(filePath) || lstatSync(filePath).isSymbolicLink() || !lstatSync(filePath).isFile()) {
       throw new Error(`${name} 不存在或不是有效文件`);
@@ -227,8 +237,10 @@ export function readImmutableSubmissionDocuments(packagePath: string): Submissio
     return readFileSync(filePath);
   };
 
+  const pdfPath = path.join(dir, 'report.pdf');
   return {
     calculationBytes: readDocument('calculation.xlsx'),
     reportBytes: readDocument('report.docx'),
+    ...(existsSync(pdfPath) ? { pdfBytes: readDocument('report.pdf') } : {}),
   };
 }

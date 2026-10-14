@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/lib/auth/session';
+import { rejectCrossSiteMutation } from '@/lib/auth/request-origin';
 
 /** 鉴权后的会话信息 */
 export interface AuthSession {
@@ -43,6 +44,9 @@ export function withAuth(handler: AuthHandler, allowedRoles?: string[]) {
                     { status: 401 },
                 );
             }
+
+            const originError = rejectCrossSiteMutation(request);
+            if (originError) return originError;
 
             // 角色校验
             if (allowedRoles && allowedRoles.length > 0) {

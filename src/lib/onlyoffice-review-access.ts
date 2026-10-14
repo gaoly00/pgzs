@@ -2,6 +2,7 @@ import { findUserById } from '@/lib/auth/store';
 import { getSubmissionPackage } from '@/lib/repositories/project-workflow-repo';
 import type { SubmissionPackage } from '@/types/institution-workflow';
 import type { ReviewDocumentKind } from '@/lib/review-artifact-store';
+import { hasBusinessRole } from '@/lib/organization-store';
 
 export interface OnlyOfficeReviewAccess {
   submission: SubmissionPackage;
@@ -51,8 +52,10 @@ export function resolveOnlyOfficeReviewAccess(input: {
     return null;
   }
 
-  const expectedRole = submission.stage === 'review' ? 'reviewer' : 'manager';
-  if (actor.role !== expectedRole) return null;
+  const expectedRole = submission.stage === 'review' ? 'reviewer' : 'final_reviewer';
+  const legacyRoleMatches = (expectedRole === 'reviewer' && actor.role === 'reviewer')
+    || (expectedRole === 'final_reviewer' && actor.role === 'manager');
+  if (!legacyRoleMatches && !hasBusinessRole(input.tenantId, input.actorId, expectedRole)) return null;
 
   return { submission, kind: input.kind };
 }

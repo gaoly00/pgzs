@@ -24,6 +24,8 @@ import {
     validateMethodSelection,
 } from '@/lib/solution-contract';
 import { compileXlsxMethodProfile } from '@/lib/xlsx-method-profile';
+import { hasBusinessRole } from '@/lib/organization-store';
+import { isProjectEditableState } from '@/lib/project-workflow-domain';
 
 export const GET = withAuth(async (
     _request: NextRequest,
@@ -35,8 +37,12 @@ export const GET = withAuth(async (
     if (!project) return NextResponse.json({ error: '项目不存在' }, { status: 404 });
 
     const binding = getProjectSolutionBinding(session.tenantId, projectId);
+    const isProjectOwner = project.userId === session.userId;
+    const canEditProjectData = isProjectOwner
+        && hasBusinessRole(session.tenantId, session.userId, 'valuer')
+        && (!binding || isProjectEditableState(binding.workflowState));
     if (!binding) {
-        return NextResponse.json({ binding: null, solutionVersion: null, contentVersions: [] });
+        return NextResponse.json({ binding: null, solutionVersion: null, contentVersions: [], isProjectOwner, canEditProjectData });
     }
     const solutionVersion = getSolutionVersion(session.tenantId, binding.solutionVersionId);
     const contentVersions = getContentVersionsByIds(session.tenantId, binding.contentVersionIds);
@@ -55,6 +61,8 @@ export const GET = withAuth(async (
         solutionVersion,
         contentVersions,
         files,
+        isProjectOwner,
+        canEditProjectData,
     });
 });
 

@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/auth/with-auth';
 import { findUserById, updateUserDisplayName } from '@/lib/auth/store';
 import { validateDisplayName } from '@/lib/auth/validators';
+import { getUserBusinessRoles, getUserOrganizationUnitId } from '@/lib/organization-store';
 
 export const GET = withAuth(async (_request, session) => {
     const user = findUserById(session.userId);
@@ -16,6 +17,8 @@ export const GET = withAuth(async (_request, session) => {
         displayName: user?.displayName || session.username,
         role: session.role,
         tenantId: session.tenantId,
+        businessRoles: getUserBusinessRoles(session.tenantId, session.userId),
+        organizationUnitId: getUserOrganizationUnitId(session.tenantId, session.userId),
     });
 });
 

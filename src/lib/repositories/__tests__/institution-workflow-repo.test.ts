@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '@/lib/db/index';
-import { getProjectForReadAccess } from '../project-repo';
+import { deleteProject, getProjectForReadAccess } from '../project-repo';
 import {
     createContentVersion,
     publishContentVersion,
@@ -18,6 +18,7 @@ import {
     listReviewIssues,
     listProjectSubmissionPackages,
     listWorkflowAssignees,
+    listCompletedWorkflowReviewTasks,
     listWorkflowReviewTasks,
     returnSubmissionAndCreateIssues,
     updateProjectContentSelection,
@@ -29,6 +30,8 @@ import {
     updateDraftSolutionVersion,
 } from '../solution-version-repo';
 import { ImmutableVersionError, RepositoryNotFoundError, RepositoryValidationError } from '../workflow-errors';
+import { replaceProjectCommissionSplits, upsertProjectCommercialCard } from '../commercial-repo';
+import { getUserOrganizationUnitScope } from '@/lib/organization-store';
 
 const tenantA = 'wf-test-tenant-a';
 const tenantB = 'wf-test-tenant-b';
@@ -43,6 +46,7 @@ const projectA = 'wf-test-project-a';
 
 function cleanup(): void {
     const db = getDb();
+    db.prepare('DELETE FROM audit_logs WHERE tenant_id IN (?, ?)').run(tenantA, tenantB);
     db.prepare("DELETE FROM workflow_events WHERE id LIKE 'wf-test-%' OR tenant_id IN (?, ?)").run(tenantA, tenantB);
     db.prepare('DELETE FROM review_issues WHERE tenant_id IN (?, ?)').run(tenantA, tenantB);
     db.prepare('DELETE FROM submission_packages WHERE tenant_id IN (?, ?)').run(tenantA, tenantB);
@@ -96,10 +100,15 @@ describe('institution workflow repositories', () => {
         insertUser(managerA, tenantA, 'manager', '终审员甲');
         insertUser(adminA, tenantA, 'admin');
         insertUser(ownerB, tenantB, 'valuer');
+        getUserOrganizationUnitScope(tenantA, ownerA);
+        getUserOrganizationUnitScope(tenantA, reviewerA);
+        getUserOrganizationUnitScope(tenantA, reviewerB);
+        getUserOrganizationUnitScope(tenantA, managerA);
+        getUserOrganizationUnitScope(tenantB, ownerB);
         db.prepare(
-            `INSERT INTO projects (id, tenant_id, user_id, name, valuation_date, created_by, created_at, updated_at)
-             VALUES (?, ?, ?, '测试项目', '2026-07-18', ?, ?, ?)`,
-        ).run(projectA, tenantA, ownerA, ownerA, now, now);
+            `INSERT INTO projects (id, tenant_id, user_id, name, valuation_date, created_by, created_at, updated_at, organization_unit_id)
+             VALUES (?, ?, ?, '测试项目', '2026-07-18', ?, ?, ?, ?)`,
+        ).run(projectA, tenantA, ownerA, ownerA, now, now, `default:${tenantA}`);
     });
 
     afterEach(cleanup);
@@ -232,13 +241,13 @@ describe('institution workflow repositories', () => {
         })).toThrow(RepositoryValidationError);
     });
 
-    it('allows tenant reviewers to read review data while keeping operators owner-scoped', () => {
-        expect(getProjectForReadAccess(tenantA, projectA, reviewerA, 'reviewer')?.id).toBe(projectA);
+    it('keeps review decisions task-scoped while keeping operators owner-scoped', () => {
+        expect(getProjectForReadAccess(tenantA, projectA, reviewerA, 'reviewer')).not.toBeNull();
         expect(getProjectForReadAccess(tenantA, projectA, otherA, 'valuer')).toBeNull();
         expect(getProjectForReadAccess(tenantB, projectA, ownerB, 'reviewer')).toBeNull();
         expect(() => assertProjectWorkflowAccess({
             tenantId: tenantA, projectId: projectA, userId: reviewerA, role: 'reviewer', access: 'review',
-        })).not.toThrow();
+        })).toThrow(RepositoryNotFoundError);
         expect(() => assertProjectWorkflowAccess({
             tenantId: tenantA, projectId: projectA, userId: otherA, role: 'valuer', access: 'read',
         })).toThrow(RepositoryNotFoundError);
@@ -250,7 +259,7 @@ describe('institution workflow repositories', () => {
         })).toThrow(RepositoryNotFoundError);
     });
 
-    it('allows tenant managers and admins to bind non-owned projects but rejects reviewers and other valuers', () => {
+    it('allows only the project owner with a valuer identity to bind a project', () => {
         const solution = publishedSolution(tenantA, managerA, 'manager-binding');
         const content = publishedContent(tenantA, managerA, 'manager-binding');
 
@@ -269,23 +278,30 @@ describe('institution workflow repositories', () => {
             boundBy: otherA,
         })).toThrow(RepositoryNotFoundError);
 
-        expect(bindProjectSolution({
+        expect(() => bindProjectSolution({
             tenantId: tenantA,
             projectId: projectA,
             solutionVersionId: solution.id,
             contentVersionIds: [content.id],
             boundBy: managerA,
-        }).boundBy).toBe(managerA);
-        expect(bindProjectSolution({
+        })).toThrow(RepositoryNotFoundError);
+        expect(() => bindProjectSolution({
             tenantId: tenantA,
             projectId: projectA,
             solutionVersionId: solution.id,
             contentVersionIds: [content.id],
             boundBy: adminA,
-        }).boundBy).toBe(adminA);
+        })).toThrow(RepositoryNotFoundError);
+        expect(bindProjectSolution({
+            tenantId: tenantA,
+            projectId: projectA,
+            solutionVersionId: solution.id,
+            contentVersionIds: [content.id],
+            boundBy: ownerA,
+        }).boundBy).toBe(ownerA);
     });
 
-    it('updates only content selection in returned or invalidated states with operate authorization', () => {
+    it('updates content selection only in returned states for the owner', () => {
         const solution = publishedSolution(tenantA, managerA, 'content-update');
         const initial = publishedContent(tenantA, managerA, 'content-initial');
         const managerContent = publishedContent(tenantA, managerA, 'content-manager');
@@ -302,15 +318,21 @@ describe('institution workflow repositories', () => {
 
         db.prepare("UPDATE project_solution_bindings SET workflow_state = 'review_returned' WHERE project_id = ?")
             .run(projectA);
-        const managed = updateProjectContentSelection({
+        expect(() => updateProjectContentSelection({
             tenantId: tenantA,
             projectId: projectA,
             contentVersionIds: [managerContent.id],
             updatedBy: managerA,
+        })).toThrow(RepositoryNotFoundError);
+        const returned = updateProjectContentSelection({
+            tenantId: tenantA,
+            projectId: projectA,
+            contentVersionIds: [ownerContent.id],
+            updatedBy: ownerA,
         });
-        expect(managed.solutionVersionId).toBe(solution.id);
-        expect(managed.boundBy).toBe(original.boundBy);
-        expect(managed.boundAt).toBe(original.boundAt);
+        expect(returned.solutionVersionId).toBe(solution.id);
+        expect(returned.boundBy).toBe(original.boundBy);
+        expect(returned.boundAt).toBe(original.boundAt);
 
         db.prepare("UPDATE project_solution_bindings SET workflow_state = 'final_returned' WHERE project_id = ?")
             .run(projectA);
@@ -323,12 +345,18 @@ describe('institution workflow repositories', () => {
 
         db.prepare("UPDATE project_solution_bindings SET workflow_state = 'invalidated' WHERE project_id = ?")
             .run(projectA);
-        expect(updateProjectContentSelection({
+        expect(() => updateProjectContentSelection({
+            tenantId: tenantA,
+            projectId: projectA,
+            contentVersionIds: [ownerContent.id],
+            updatedBy: ownerA,
+        })).toThrow();
+        expect(() => updateProjectContentSelection({
             tenantId: tenantA,
             projectId: projectA,
             contentVersionIds: [adminContent.id],
             updatedBy: adminA,
-        }).contentVersionIds).toEqual([adminContent.id]);
+        })).toThrow(RepositoryNotFoundError);
         expect(() => updateProjectContentSelection({
             tenantId: tenantA,
             projectId: projectA,
@@ -366,7 +394,7 @@ describe('institution workflow repositories', () => {
             tenantId: tenantA,
             projectId: projectA,
             contentVersionIds: [first.id, second.id],
-            updatedBy: managerA,
+            updatedBy: ownerA,
         })).toThrow(RepositoryValidationError);
         const unchanged = getProjectSolutionBinding(tenantA, projectA)!;
         expect(unchanged.solutionVersionId).toBe(solution.id);
@@ -446,6 +474,49 @@ describe('institution workflow repositories', () => {
         expect(getSubmissionPackage(tenantA, created.submission.id)?.status).toBe('submitted');
         expect(getProjectSolutionBinding(tenantA, projectA)?.workflowState).toBe('review_pending');
         expect(listReviewIssues(tenantA, created.submission.id)).toHaveLength(0);
+    });
+
+    it('rolls workflow state and immutable events back when strict audit logging fails', () => {
+        const solution = publishedSolution(tenantA, managerA, 'audit-rollback');
+        const content = publishedContent(tenantA, managerA, 'audit-rollback');
+        bindProjectSolution({
+            tenantId: tenantA,
+            projectId: projectA,
+            solutionVersionId: solution.id,
+            contentVersionIds: [content.id],
+            boundBy: ownerA,
+        });
+        const db = getDb();
+        db.exec(`CREATE TEMP TRIGGER reject_workflow_audit_insert
+            BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit mirror unavailable'); END`);
+        try {
+            expect(() => createSubmissionAndTransition({
+                submission: {
+                    tenantId: tenantA,
+                    projectId: projectA,
+                    stage: 'review',
+                    actorId: ownerA,
+                    actorRole: 'valuer',
+                    assigneeId: reviewerA,
+                    solutionVersionId: solution.id,
+                    contentVersionIds: [content.id],
+                    calculationHash: 'calc-audit-rollback',
+                    reportHash: 'report-audit-rollback',
+                    packagePath: 'wf-test/package-audit-rollback',
+                    extraction: {},
+                    preflight: { ok: true },
+                },
+                expectedState: 'working',
+                nextState: 'review_pending',
+                eventType: 'review_submitted',
+            })).toThrow('audit mirror unavailable');
+            expect(listProjectSubmissionPackages(tenantA, projectA)).toHaveLength(0);
+            expect(getProjectSolutionBinding(tenantA, projectA)?.workflowState).toBe('working');
+            expect(db.prepare('SELECT COUNT(*) AS count FROM workflow_events WHERE tenant_id = ? AND project_id = ?')
+                .get(tenantA, projectA)).toEqual({ count: 0 });
+        } finally {
+            db.exec('DROP TRIGGER reject_workflow_audit_insert');
+        }
     });
 
     it('assigns review tasks explicitly and limits work to the selected reviewer', () => {
@@ -529,5 +600,111 @@ describe('institution workflow repositories', () => {
             assignedBy: ownerA,
             assignedByRole: 'valuer',
         }).assigneeId).toBe(reviewerA);
+    });
+
+    it('refuses to delete a project after it enters a workflow state', () => {
+        const solution = publishedSolution(tenantA, managerA, 'delete-protection');
+        const content = publishedContent(tenantA, managerA, 'delete-protection');
+        bindProjectSolution({
+            tenantId: tenantA,
+            projectId: projectA,
+            solutionVersionId: solution.id,
+            contentVersionIds: [content.id],
+            boundBy: ownerA,
+        });
+        getDb().prepare("UPDATE project_solution_bindings SET workflow_state = 'review_pending' WHERE project_id = ?")
+            .run(projectA);
+
+        expect(() => deleteProject(tenantA, projectA, ownerA)).toThrow('审核中的项目不能删除');
+        expect(getProjectForReadAccess(tenantA, projectA, ownerA, 'valuer')).not.toBeNull();
+    });
+
+    it('freezes commercial terms and commission splits after issuance', () => {
+        const solution = publishedSolution(tenantA, managerA, 'commercial-freeze');
+        const content = publishedContent(tenantA, managerA, 'commercial-freeze');
+        bindProjectSolution({
+            tenantId: tenantA,
+            projectId: projectA,
+            solutionVersionId: solution.id,
+            contentVersionIds: [content.id],
+            boundBy: ownerA,
+        });
+        getDb().prepare("UPDATE project_solution_bindings SET workflow_state = 'issued' WHERE project_id = ?")
+            .run(projectA);
+
+        expect(() => upsertProjectCommercialCard({
+            tenantId: tenantA,
+            projectId: projectA,
+            expectedAmountCents: 100_000,
+            actorId: ownerA,
+        })).toThrow('商务条款和提成分配已冻结');
+        expect(() => replaceProjectCommissionSplits({
+            tenantId: tenantA,
+            projectId: projectA,
+            actorId: managerA,
+            splits: [],
+        })).toThrow('商务条款和提成分配已冻结');
+    });
+
+    it('lists completed review tasks only for the assigned reviewer', () => {
+        const solution = publishedSolution(tenantA, managerA, 'completed-tasks');
+        bindProjectSolution({
+            tenantId: tenantA,
+            projectId: projectA,
+            solutionVersionId: solution.id,
+            contentVersionIds: [],
+            boundBy: ownerA,
+        });
+        const created = createSubmissionAndTransition({
+            submission: {
+                tenantId: tenantA,
+                projectId: projectA,
+                stage: 'review',
+                actorId: ownerA,
+                actorRole: 'valuer',
+                assigneeId: reviewerA,
+                solutionVersionId: solution.id,
+                contentVersionIds: [],
+                calculationHash: 'calc-completed-tasks',
+                reportHash: 'report-completed-tasks',
+                packagePath: 'wf-test/package-completed-tasks',
+                extraction: {},
+                preflight: { ok: true },
+            },
+            expectedState: 'working',
+            nextState: 'review_pending',
+            eventType: 'submit_review',
+        });
+
+        getDb().prepare(
+            "UPDATE submission_packages SET status = 'approved', updated_at = ? WHERE id = ?",
+        ).run('2026-08-11T10:00:00.000Z', created.submission.id);
+        getDb().prepare(
+            `INSERT INTO submission_packages (
+                id, tenant_id, project_id, sequence, stage, status, actor_id, actor_role,
+                assignee_id, assigned_by, assigned_at, solution_version_id, content_selection,
+                method_profile_id, method_selection, method_reason, calculation_hash, report_hash,
+                base_calculation_hash, base_report_hash, package_path, extraction_json, preflight_json,
+                review_metadata, created_at, updated_at
+             )
+             SELECT
+                ?, tenant_id, project_id, sequence + 1, stage, 'returned', actor_id, actor_role,
+                assignee_id, assigned_by, assigned_at, solution_version_id, content_selection,
+                method_profile_id, method_selection, method_reason, calculation_hash, report_hash,
+                base_calculation_hash, base_report_hash, package_path || '-returned', extraction_json, preflight_json,
+                review_metadata, created_at, ?
+             FROM submission_packages WHERE id = ?`,
+        ).run('wf-test-completed-tasks-returned', '2026-08-11T09:00:00.000Z', created.submission.id);
+
+        expect(listWorkflowReviewTasks({ tenantId: tenantA, userId: reviewerA, role: 'reviewer' }))
+            .toHaveLength(0);
+        expect(listCompletedWorkflowReviewTasks({ tenantId: tenantA, userId: reviewerA, role: 'reviewer' }))
+            .toEqual([expect.objectContaining({
+                submissionPackageId: created.submission.id,
+                status: 'approved',
+                completedAt: '2026-08-11T10:00:00.000Z',
+            })]);
+        expect(listCompletedWorkflowReviewTasks({ tenantId: tenantA, userId: reviewerB, role: 'reviewer' }))
+            .toHaveLength(0);
     });
 });

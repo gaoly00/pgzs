@@ -1,5 +1,9 @@
 import { v4 as uuidv4 } from 'uuid';
+import { writeAuditLogStrict } from '@/lib/audit-logger';
 import { getDb } from '@/lib/db/index';
+import { isProjectEditableState } from '@/lib/project-workflow-domain';
+import { getUserOrganizationUnitScope, hasBusinessRole } from '@/lib/organization-store';
+import { getProjectById, getProjectForReadAccess } from './project-repo';
 import { getContentVersionsByIds } from './content-version-repo';
 import { getSolutionVersion } from './solution-version-repo';
 import {
@@ -23,6 +27,7 @@ import type {
     SubmissionPackage,
     SubmissionStage,
     SubmissionStatus,
+    CompletedWorkflowReviewTask,
     WorkflowAssignee,
     WorkflowEvent,
     WorkflowReviewTask,
@@ -238,37 +243,65 @@ function assertActorRole(tenantId: string, userId: string, actorRole: string): v
     }
 }
 
-function eligibleAssigneeRole(stage: SubmissionStage): 'reviewer' | 'manager' | null {
+function eligibleAssigneeRole(stage: SubmissionStage): 'reviewer' | 'final_reviewer' | null {
     if (stage === 'review') return 'reviewer';
-    if (stage === 'final_review') return 'manager';
+    if (stage === 'final_review') return 'final_reviewer';
     return null;
 }
 
-function assertEligibleAssignee(tenantId: string, assigneeId: string, stage: SubmissionStage): void {
+function assertEligibleAssignee(tenantId: string, projectId: string, assigneeId: string, stage: SubmissionStage): void {
     const expectedRole = eligibleAssigneeRole(stage);
     if (!expectedRole) throw new RepositoryValidationError('正式出具不需要指定审核人');
-    if (assertTenantUser(tenantId, assigneeId) !== expectedRole) {
+    assertTenantUser(tenantId, assigneeId);
+    if (!hasBusinessRole(tenantId, assigneeId, expectedRole)) {
         throw new RepositoryValidationError(
             stage === 'review' ? '只能指定本机构复审人' : '只能指定本机构终审人',
         );
+    }
+    if (stage === 'review') {
+        const project = getProjectById(tenantId, projectId);
+        if (!project || !project.organizationUnitId
+            || !getUserOrganizationUnitScope(tenantId, assigneeId).includes(project.organizationUnitId)) {
+            throw new RepositoryValidationError('只能指定项目所属部门范围内的复审人');
+        }
     }
 }
 
 export function listWorkflowAssignees(
     tenantId: string,
     stage: Extract<SubmissionStage, 'review' | 'final_review'>,
+    projectId?: string,
 ): WorkflowAssignee[] {
     const role = eligibleAssigneeRole(stage)!;
-    return getDb().prepare(
+    const legacyRole = role === 'reviewer' ? 'reviewer' : 'manager';
+    const assignees = getDb().prepare(
         `SELECT
-            id,
-            username,
-            COALESCE(NULLIF(TRIM(display_name), ''), username) AS displayName,
-            role
-         FROM users
-         WHERE tenant_id = ? AND role = ?
+            u.id,
+            u.username,
+            COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS displayName,
+            u.role
+         FROM users u
+         WHERE u.tenant_id = ?
+           AND (
+             EXISTS (
+               SELECT 1 FROM user_business_roles ubr
+               WHERE ubr.tenant_id = u.tenant_id AND ubr.user_id = u.id AND ubr.role_key = ?
+             )
+             OR (
+               NOT EXISTS (
+                 SELECT 1 FROM user_business_roles ubr WHERE ubr.tenant_id = u.tenant_id AND ubr.user_id = u.id
+               )
+               AND u.role = ?
+             )
+           )
          ORDER BY username COLLATE NOCASE`,
-    ).all(tenantId, role) as WorkflowAssignee[];
+    ).all(tenantId, role, legacyRole) as WorkflowAssignee[];
+    if (stage !== 'review' || !projectId) return assignees;
+    const project = getProjectById(tenantId, projectId);
+    if (!project?.organizationUnitId) return [];
+    const projectOrganizationUnitId = project.organizationUnitId;
+    return assignees.filter((assignee) => getUserOrganizationUnitScope(tenantId, assignee.id)
+        .includes(projectOrganizationUnitId));
 }
 
 export function assertSubmissionAssignedTo(submission: SubmissionPackage, userId: string): void {
@@ -322,17 +355,28 @@ export function assertProjectWorkflowAccess(input: {
 }): void {
     assertActorRole(input.tenantId, input.userId, input.role);
     const isOwner = isProjectWorkflowOwner(input.tenantId, input.projectId, input.userId);
-    const isManager = input.role === 'admin' || input.role === 'manager';
-    const isReviewer = input.role === 'reviewer';
+    const readable = Boolean(getProjectForReadAccess(
+        input.tenantId,
+        input.projectId,
+        input.userId,
+        input.role,
+    ));
+    const assignedStage = getDb().prepare(
+        `SELECT stage FROM submission_packages
+         WHERE tenant_id = ? AND project_id = ? AND assignee_id = ? AND status = 'submitted'
+         ORDER BY created_at DESC LIMIT 1`,
+    ).get(input.tenantId, input.projectId, input.userId) as { stage: SubmissionStage } | undefined;
     const allowed = input.access === 'read'
-        ? isOwner || isReviewer || isManager
+        ? readable
         : input.access === 'owner_operate'
             ? isOwner
         : input.access === 'operate'
-            ? isOwner || isManager
+            ? isOwner
             : input.access === 'review'
-                ? isReviewer || isManager
-                : isManager;
+                ? assignedStage?.stage === 'review' && hasBusinessRole(input.tenantId, input.userId, 'reviewer')
+                : input.access === 'final_review'
+                    ? assignedStage?.stage === 'final_review' && hasBusinessRole(input.tenantId, input.userId, 'final_reviewer')
+                    : input.role === 'admin' || hasBusinessRole(input.tenantId, input.userId, 'final_reviewer');
     if (!allowed) throw new RepositoryNotFoundError('项目不存在');
 }
 
@@ -368,6 +412,25 @@ function appendWorkflowEvent(input: {
         JSON.stringify(input.details ?? {}),
         createdAt,
     );
+    const actor = getDb().prepare(
+        'SELECT username FROM users WHERE tenant_id = ? AND id = ?',
+    ).get(input.tenantId, input.actorId) as { username: string } | undefined;
+    if (!actor) throw new RepositoryValidationError('工作流操作人不存在');
+    writeAuditLogStrict({
+        action: `workflow.${input.eventType}`,
+        userId: input.actorId,
+        username: actor.username,
+        tenantId: input.tenantId,
+        targetId: input.projectId,
+        targetType: 'project-workflow',
+        details: JSON.stringify({
+            workflowEventId: id,
+            submissionPackageId: input.submissionPackageId ?? null,
+            fromState: input.fromState ?? null,
+            toState: input.toState ?? null,
+            details: input.details ?? {},
+        }),
+    });
     return getWorkflowEvent(input.tenantId, id)!;
 }
 
@@ -465,10 +528,9 @@ export function bindProjectSolution(input: {
              WHERE id = ? AND tenant_id = ?`,
         ).get(input.projectId, input.tenantId) as { user_id: string | null } | undefined;
         if (!project) throw new RepositoryNotFoundError('项目不存在');
-        const actorRole = assertTenantUser(input.tenantId, input.boundBy);
-        const canBind = actorRole === 'admin'
-            || actorRole === 'manager'
-            || (actorRole === 'valuer' && project.user_id === input.boundBy);
+        assertTenantUser(input.tenantId, input.boundBy);
+        const canBind = project.user_id === input.boundBy
+            && hasBusinessRole(input.tenantId, input.boundBy, 'valuer');
         if (!canBind) throw new RepositoryNotFoundError('项目不存在');
 
         const existing = getProjectSolutionBinding(input.tenantId, input.projectId);
@@ -510,8 +572,7 @@ export function bindProjectSolution(input: {
             throw new RepositoryConflictError('项目已有正式提交包，不能重新绑定方案或内容版本');
         }
 
-        const methodChangeStates: ProjectWorkflowState[] = ['working', 'review_returned', 'final_returned', 'invalidated'];
-        if (existing && !methodChangeStates.includes(existing.workflowState)) {
+        if (existing && !isProjectEditableState(existing.workflowState)) {
             throw new RepositoryConflictError('项目当前不在可修改状态，不能重新绑定方案');
         }
         const now = new Date().toISOString();
@@ -571,18 +632,14 @@ export function updateProjectContentSelection(input: {
             'SELECT user_id FROM projects WHERE id = ? AND tenant_id = ?',
         ).get(input.projectId, input.tenantId) as { user_id: string | null } | undefined;
         if (!project) throw new RepositoryNotFoundError('项目不存在');
-        const actorRole = assertTenantUser(input.tenantId, input.updatedBy);
-        const canOperate = actorRole === 'admin'
-            || actorRole === 'manager'
-            || (actorRole === 'valuer' && project.user_id === input.updatedBy);
+        assertTenantUser(input.tenantId, input.updatedBy);
+        const canOperate = project.user_id === input.updatedBy
+            && hasBusinessRole(input.tenantId, input.updatedBy, 'valuer');
         if (!canOperate) throw new RepositoryNotFoundError('项目不存在');
 
         const binding = getProjectSolutionBinding(input.tenantId, input.projectId);
         if (!binding) throw new RepositoryConflictError('项目尚未绑定机构方案');
-        const mutableStates: ProjectWorkflowState[] = [
-            'working', 'review_returned', 'final_returned', 'invalidated',
-        ];
-        if (!mutableStates.includes(binding.workflowState)) {
+        if (!isProjectEditableState(binding.workflowState)) {
             throw new RepositoryConflictError('当前审核状态不允许更新内容版本');
         }
 
@@ -690,7 +747,7 @@ export function createSubmissionPackage(input: CreateSubmissionPackageInput): Su
         throw new RepositoryValidationError(input.stage === 'review' ? '请选择复审人' : '请选择终审人');
     }
     if (input.assigneeId) {
-        assertEligibleAssignee(input.tenantId, input.assigneeId, input.stage);
+        assertEligibleAssignee(input.tenantId, input.projectId, input.assigneeId, input.stage);
         if (input.assigneeId === input.actorId) {
             throw new RepositoryValidationError('提交人不能审核自己提交的项目');
         }
@@ -920,7 +977,7 @@ export function createReviewReturnArtifact(input: {
     if (source.status !== 'submitted') {
         throw new RepositoryConflictError('Only a pending submission can create a review return artifact');
     }
-    assertEligibleAssignee(input.tenantId, input.reviewerId, input.stage);
+    assertEligibleAssignee(input.tenantId, source.projectId, input.reviewerId, input.stage);
     assertSubmissionAssignedTo(source, input.reviewerId);
     if (source.calculationHash !== input.baseCalculationHash || source.reportHash !== input.baseReportHash) {
         throw new RepositoryConflictError('Review return base hashes do not match the source submission');
@@ -998,7 +1055,7 @@ export function assignSubmissionPackage(input: {
     if (existing.status !== 'submitted' || !eligibleAssigneeRole(existing.stage)) {
         throw new RepositoryConflictError('只能为当前待审核任务指定负责人');
     }
-    assertEligibleAssignee(input.tenantId, input.assigneeId, existing.stage);
+    assertEligibleAssignee(input.tenantId, existing.projectId, input.assigneeId, existing.stage);
     if (input.assigneeId === existing.actorId) {
         throw new RepositoryValidationError('提交人不能审核自己提交的项目');
     }
@@ -1045,13 +1102,17 @@ export function listWorkflowReviewTasks(input: {
     role: string;
 }): WorkflowReviewTask[] {
     assertActorRole(input.tenantId, input.userId, input.role);
-    if (!['reviewer', 'manager', 'admin'].includes(input.role)) return [];
+    const stages = [
+        ...(hasBusinessRole(input.tenantId, input.userId, 'reviewer') ? ['review'] : []),
+        ...(hasBusinessRole(input.tenantId, input.userId, 'final_reviewer') ? ['final_review'] : []),
+    ];
+    if (input.role !== 'admin' && stages.length === 0) return [];
     const scope = input.role === 'admin'
         ? `sp.stage IN ('review', 'final_review')`
-        : `sp.stage = ? AND sp.assignee_id = ?`;
+        : `sp.stage IN (${stages.map(() => '?').join(', ')}) AND sp.assignee_id = ?`;
     const params = input.role === 'admin'
         ? [input.tenantId]
-        : [input.tenantId, input.role === 'reviewer' ? 'review' : 'final_review', input.userId];
+        : [input.tenantId, ...stages, input.userId];
     const rows = getDb().prepare(
         `SELECT
             sp.id AS submission_package_id,
@@ -1099,6 +1160,89 @@ export function listWorkflowReviewTasks(input: {
         assigneeUsername: row.assignee_username,
         assigneeDisplayName: row.assignee_display_name,
         submittedAt: row.submitted_at,
+    }));
+}
+
+export function listCompletedWorkflowReviewTasks(input: {
+    tenantId: string;
+    userId: string;
+    role: string;
+}): CompletedWorkflowReviewTask[] {
+    assertActorRole(input.tenantId, input.userId, input.role);
+    const stages = [
+        ...(hasBusinessRole(input.tenantId, input.userId, 'reviewer') ? ['review'] : []),
+        ...(hasBusinessRole(input.tenantId, input.userId, 'final_reviewer') ? ['final_review'] : []),
+    ];
+    if (input.role !== 'admin' && stages.length === 0) return [];
+    const taskScope = input.role === 'admin'
+        ? `sp.stage IN ('review', 'final_review')`
+        : `sp.assignee_id = ? AND sp.stage IN (${stages.map(() => '?').join(', ')})`;
+    const params = input.role === 'admin'
+        ? [input.tenantId]
+        : [input.tenantId, input.userId, ...stages];
+    const rows = getDb().prepare(
+        `WITH completed_tasks AS (
+            SELECT
+                sp.id AS submission_package_id,
+                sp.project_id,
+                p.name AS project_name,
+                p.project_number,
+                sp.stage,
+                sp.status,
+                sp.actor_id AS submitted_by_id,
+                submitter.username AS submitted_by_username,
+                COALESCE(NULLIF(TRIM(submitter.display_name), ''), submitter.username) AS submitted_by_display_name,
+                sp.assignee_id,
+                assignee.username AS assignee_username,
+                COALESCE(NULLIF(TRIM(assignee.display_name), ''), assignee.username) AS assignee_display_name,
+                sp.created_at AS submitted_at,
+                sp.updated_at AS completed_at,
+                ROW_NUMBER() OVER (
+                    PARTITION BY sp.project_id, sp.assignee_id
+                    ORDER BY sp.updated_at DESC, sp.sequence DESC
+                ) AS task_rank
+            FROM submission_packages sp
+            JOIN projects p ON p.id = sp.project_id AND p.tenant_id = sp.tenant_id
+            JOIN users submitter ON submitter.id = sp.actor_id
+            JOIN users assignee ON assignee.id = sp.assignee_id
+            WHERE sp.tenant_id = ?
+              AND ${taskScope}
+              AND sp.status IN ('returned', 'approved')
+         )
+         SELECT * FROM completed_tasks
+         WHERE task_rank = 1
+         ORDER BY completed_at DESC`,
+    ).all(...params) as Array<{
+        submission_package_id: string;
+        project_id: string;
+        project_name: string;
+        project_number: string | null;
+        stage: 'review' | 'final_review';
+        status: 'returned' | 'approved';
+        submitted_by_id: string;
+        submitted_by_username: string;
+        submitted_by_display_name: string;
+        assignee_id: string;
+        assignee_username: string;
+        assignee_display_name: string;
+        submitted_at: string;
+        completed_at: string;
+    }>;
+    return rows.map((row) => ({
+        submissionPackageId: row.submission_package_id,
+        projectId: row.project_id,
+        projectName: row.project_name,
+        projectNumber: row.project_number,
+        stage: row.stage,
+        status: row.status,
+        submittedById: row.submitted_by_id,
+        submittedByUsername: row.submitted_by_username,
+        submittedByDisplayName: row.submitted_by_display_name,
+        assigneeId: row.assignee_id,
+        assigneeUsername: row.assignee_username,
+        assigneeDisplayName: row.assignee_display_name,
+        submittedAt: row.submitted_at,
+        completedAt: row.completed_at,
     }));
 }
 

@@ -5,9 +5,11 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/auth/with-auth';
-import { findUserById, updateUserPassword } from '@/lib/auth/store';
+import { createUserSession } from '@/lib/auth/session';
+import { findUserById, updateUserPasswordAndRevokeSessions } from '@/lib/auth/store';
 import { verifyPassword, hashPassword } from '@/lib/auth/password';
 import { validatePassword } from '@/lib/auth/validators';
+import { AuditAction, writeAuditLog } from '@/lib/audit-logger';
 
 export const POST = withAuth(async (request: NextRequest, session) => {
     const body = await request.json();
@@ -38,12 +40,24 @@ export const POST = withAuth(async (request: NextRequest, session) => {
 
     // 哈希新密码并更新
     const newHash = await hashPassword(newPassword);
-    const updated = updateUserPassword(session.userId, newHash);
+    const updated = updateUserPasswordAndRevokeSessions(session.userId, newHash);
     if (!updated) {
         return NextResponse.json({ error: '密码更新失败' }, { status: 500 });
     }
 
-    console.log(`[change-password] 用户 ${user.username} (${user.id}) 已修改密码 @ ${new Date().toISOString()}`);
+    await createUserSession(user.id);
+    writeAuditLog({
+        action: AuditAction.PASSWORD_CHANGE,
+        userId: user.id,
+        username: user.username,
+        tenantId: user.tenantId,
+        targetId: user.id,
+        targetType: 'user',
+        details: '用户修改密码，旧会话已撤销且当前会话已安全更新',
+    });
 
-    return NextResponse.json({ ok: true, message: '密码修改成功' });
+    return NextResponse.json({
+        ok: true,
+        message: '密码修改成功',
+    });
 });

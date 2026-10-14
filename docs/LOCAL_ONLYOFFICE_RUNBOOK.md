@@ -17,7 +17,7 @@ Add these values to `.env.local`:
 ```env
 SESSION_SECRET=<required-random-secret>
 ADMIN_RESET_SECRET=<admin-reset-secret>
-NEXT_PUBLIC_ONLYOFFICE_DOCS_URL=http://localhost:8080
+NEXT_PUBLIC_ONLYOFFICE_DOCS_URL=http://localhost:18080
 ONLYOFFICE_PUBLIC_APP_URL=http://host.docker.internal:3000
 ONLYOFFICE_CALLBACK_SECRET=<separate-random-secret>
 ```
@@ -25,6 +25,7 @@ ONLYOFFICE_CALLBACK_SECRET=<separate-random-secret>
 - The browser loads ONLYOFFICE from `NEXT_PUBLIC_ONLYOFFICE_DOCS_URL`.
 - The document server downloads files and posts callbacks through `ONLYOFFICE_PUBLIC_APP_URL`.
 - In Docker Desktop, `host.docker.internal` points from the container to the Windows host. Container `localhost` does not.
+- `ALLOW_PRIVATE_IP_ADDRESS=true` is required because current ONLYOFFICE releases otherwise reject the Docker Desktop private address used by `host.docker.internal`.
 - `ONLYOFFICE_CALLBACK_SECRET` falls back to `SESSION_SECRET`, but keep them separate outside local development.
 - Scoped file/callback tokens currently have no expiry. Routes re-check the actor, tenant, project, and current edit permission on every request; still keep the URLs private and rotate secrets deliberately.
 
@@ -39,7 +40,7 @@ docker rm -f smartval-onlyoffice
 Start ONLYOFFICE Docs. The current SmartVal integration uses its own scoped callback URL signatures and does not sign the full ONLYOFFICE config JWT, so built-in JWT must be disabled:
 
 ```cmd
-docker run -d --name smartval-onlyoffice -p 8080:80 --restart=unless-stopped -e JWT_ENABLED=false onlyoffice/documentserver
+docker run -d --name smartval-onlyoffice -p 18080:80 --restart=unless-stopped -e JWT_ENABLED=false -e ALLOW_PRIVATE_IP_ADDRESS=true onlyoffice/documentserver
 ```
 
 Start SmartVal in the project directory:
@@ -52,7 +53,7 @@ Check both endpoints:
 
 ```text
 http://localhost:3000
-http://localhost:8080
+http://localhost:18080
 ```
 
 ## 4. Prepare institution versions
@@ -171,7 +172,7 @@ Confirm `ONLYOFFICE_CALLBACK_SECRET` did not change while the editor was open, t
 Map another host port and update the browser-facing URL together:
 
 ```cmd
-docker run -d --name smartval-onlyoffice -p 8081:80 --restart=unless-stopped -e JWT_ENABLED=false onlyoffice/documentserver
+docker run -d --name smartval-onlyoffice -p 8081:80 --restart=unless-stopped -e JWT_ENABLED=false -e ALLOW_PRIVATE_IP_ADDRESS=true onlyoffice/documentserver
 ```
 
 ```env

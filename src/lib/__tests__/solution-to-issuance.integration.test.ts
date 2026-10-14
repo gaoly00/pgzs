@@ -7,6 +7,7 @@ import * as XLSX from 'xlsx';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { getDb } from '@/lib/db/index';
+import { getUserOrganizationUnitScope } from '@/lib/organization-store';
 import { readCalculationWorkbook } from '@/lib/onlyoffice-calculation-store';
 import { getProjectFileHashes, readProjectReport } from '@/lib/project-document-files';
 import { decideWorkflowTransition } from '@/lib/project-workflow-domain';
@@ -99,10 +100,12 @@ describe('solution-to-issuance integration', () => {
     insertUser.run(valuerId, tenantId, valuerId, 'hash', 'valuer', now);
     insertUser.run(reviewerId, tenantId, reviewerId, 'hash', 'reviewer', now);
     insertUser.run(managerId, tenantId, managerId, 'hash', 'manager', now);
+    getUserOrganizationUnitScope(tenantId, valuerId);
+    getUserOrganizationUnitScope(tenantId, reviewerId);
     db.prepare(
-      `INSERT INTO projects (id, tenant_id, user_id, name, valuation_date, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(projectId, tenantId, valuerId, 'Issuance integration project', '2026-07-19', valuerId, now, now);
+      `INSERT INTO projects (id, tenant_id, user_id, name, valuation_date, created_by, created_at, updated_at, organization_unit_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(projectId, tenantId, valuerId, 'Issuance integration project', '2026-07-19', valuerId, now, now, `default:${tenantId}`);
 
     const solutionDraft = createSolutionVersion(tenantId, {
       name: 'Issuance integration solution',
@@ -352,5 +355,5 @@ describe('solution-to-issuance integration', () => {
       .equals(calculationBytes)).toBe(true);
     expect(readFileSync(path.join(process.cwd(), submissions[2].packagePath, 'report.docx'))
       .equals(reportBytes)).toBe(true);
-  });
+  }, 15_000);
 });

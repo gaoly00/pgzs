@@ -123,6 +123,8 @@ export interface SharedProject {
     tenantId: string;
     /** 🚨 数据隔离红线：所有查询必须同时匹配 userId + tenantId */
     userId: string;
+    /** 项目创建时冻结的组织归属，不随作业人后续调岗自动变化。 */
+    organizationUnitId?: string;
     name: string;
     projectNumber?: string;
     projectType: ProjectValuationType;
@@ -144,3 +146,50 @@ export interface SharedProject {
     createdAt: string;
     updatedAt: string;
 }
+
+export type ProjectMaterialCategory =
+  | 'ownership'      // 权属证件
+  | 'contract'       // 委托合同
+  | 'survey'         // 查勘资料
+  | 'market'         // 市场资料
+  | 'calculation'    // 测算依据
+  | 'other';         // 其他
+
+export const PROJECT_MATERIAL_CATEGORIES: Record<ProjectMaterialCategory, string> = {
+  ownership: '权属证件',
+  contract: '委托合同',
+  survey: '查勘资料',
+  market: '市场资料',
+  calculation: '测算依据',
+  other: '其他',
+};
+
+export const MAX_PROJECT_MATERIAL_QUOTA_BYTES = 50 * 1024 * 1024; // 50MB
+export const MAX_SINGLE_MATERIAL_FILE_BYTES = 20 * 1024 * 1024; // 20MB
+
+export type ProjectMaterialStatus = 'ready' | 'retired';
+
+export type ProjectMaterial = {
+  id: string;
+  tenantId: string;
+  projectId: string;
+  fileName: string;
+  storageKey: string;
+  mimeType: string;
+  sizeBytes: number;
+  sha256: string;
+  category: ProjectMaterialCategory;
+  remark: string | null;
+  status: ProjectMaterialStatus;
+  replacesMaterialId: string | null;
+  uploadedBy: string;
+  createdAt: string;
+  retiredAt: string | null;
+  retiredBy: string | null;
+};
+
+export type ProjectMaterialQuota = {
+  usedBytes: number;
+  maxBytes: number;
+  fileCount: number;
+};

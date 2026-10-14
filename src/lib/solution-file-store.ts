@@ -12,9 +12,12 @@ import {
   XlsxMethodProfileError,
 } from '@/lib/xlsx-method-profile';
 import { compileDocxMethodProfile, inspectDocxMethodTemplate } from '@/lib/docx-method-profile';
+import { assertSafeOfficeArchive } from '@/lib/office-archive-validation';
 
 const SOLUTION_ROOT = path.join(process.cwd(), 'data', 'solutions');
 const DOCUMENT_ROOT = path.join(process.cwd(), 'data', 'documents');
+export const MAX_SOLUTION_ASSET_BYTES = 25 * 1024 * 1024;
+export const MAX_SOLUTION_ASSET_REQUEST_BYTES = (MAX_SOLUTION_ASSET_BYTES * 2) + (1024 * 1024);
 
 export type SolutionAssetKind = 'excel' | 'word';
 
@@ -63,9 +66,13 @@ export function sha256(bytes: Buffer): string {
 }
 
 function assertZipKind(kind: SolutionAssetKind, bytes: Buffer): void {
+  if (bytes.length > MAX_SOLUTION_ASSET_BYTES) {
+    throw new Error('方案母版单个文件大小不能超过 25MB');
+  }
   if (bytes.length < 2 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
     throw new Error(kind === 'excel' ? '文件不是标准 .xlsx 工作簿' : '文件不是标准 .docx 文档');
   }
+  assertSafeOfficeArchive(bytes);
   const zip = new PizZip(bytes);
   const required = kind === 'excel' ? 'xl/workbook.xml' : 'word/document.xml';
   if (!zip.file(required)) {

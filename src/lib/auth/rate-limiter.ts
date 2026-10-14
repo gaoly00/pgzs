@@ -23,48 +23,43 @@ export function checkRateLimit(
     windowMs: number,
 ): RateLimitResult {
     const db = getDb();
-    const now = Date.now();
-    const windowStart = now - windowMs;
+    const consume = db.transaction((): RateLimitResult => {
+        const now = Date.now();
+        const windowStart = now - windowMs;
+        const row = db.prepare('SELECT timestamps FROM rate_limits WHERE key = ?').get(key) as any;
+        let timestamps: number[] = [];
+        if (row) {
+            try { timestamps = JSON.parse(row.timestamps); } catch { timestamps = []; }
+        }
+        timestamps = timestamps.filter(t => t > windowStart);
 
-    // 读取现有记录
-    const row = db.prepare('SELECT timestamps FROM rate_limits WHERE key = ?').get(key) as any;
-    let timestamps: number[] = [];
-    if (row) {
-        try { timestamps = JSON.parse(row.timestamps); } catch { timestamps = []; }
-    }
+        if (timestamps.length >= maxRequests) {
+            const oldest = timestamps[0];
+            const retryAfterMs = windowMs - (now - oldest);
+            db.prepare(
+                `INSERT INTO rate_limits (key, timestamps, updated_at) VALUES (?, ?, ?)
+                 ON CONFLICT(key) DO UPDATE SET timestamps = excluded.timestamps, updated_at = excluded.updated_at`
+            ).run(key, JSON.stringify(timestamps), new Date(now).toISOString());
+            return { allowed: false, remaining: 0, retryAfterMs: Math.max(retryAfterMs, 0) };
+        }
 
-    // 清除窗口外的旧记录
-    timestamps = timestamps.filter(t => t > windowStart);
-
-    if (timestamps.length >= maxRequests) {
-        const oldest = timestamps[0];
-        const retryAfterMs = windowMs - (now - oldest);
-        // 写回清理后的时间戳
+        timestamps.push(now);
         db.prepare(
             `INSERT INTO rate_limits (key, timestamps, updated_at) VALUES (?, ?, ?)
              ON CONFLICT(key) DO UPDATE SET timestamps = excluded.timestamps, updated_at = excluded.updated_at`
-        ).run(key, JSON.stringify(timestamps), new Date().toISOString());
-        return { allowed: false, remaining: 0, retryAfterMs: Math.max(retryAfterMs, 0) };
-    }
+        ).run(key, JSON.stringify(timestamps), new Date(now).toISOString());
 
-    timestamps.push(now);
+        db.prepare('DELETE FROM rate_limits WHERE updated_at < ?').run(
+            new Date(now - 2 * 60 * 60 * 1000).toISOString()
+        );
 
-    // 写回
-    db.prepare(
-        `INSERT INTO rate_limits (key, timestamps, updated_at) VALUES (?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET timestamps = excluded.timestamps, updated_at = excluded.updated_at`
-    ).run(key, JSON.stringify(timestamps), new Date().toISOString());
-
-    // 顺带清理过期的其他 key（每次写入时）
-    db.prepare('DELETE FROM rate_limits WHERE updated_at < ?').run(
-        new Date(Date.now() - windowMs * 2).toISOString()
-    );
-
-    return {
-        allowed: true,
-        remaining: maxRequests - timestamps.length,
-        retryAfterMs: 0,
-    };
+        return {
+            allowed: true,
+            remaining: maxRequests - timestamps.length,
+            retryAfterMs: 0,
+        };
+    });
+    return consume.immediate();
 }
 
 // ============================================================
@@ -103,24 +98,25 @@ export function checkLockout(key: string): LockoutResult {
 
 export function recordFailure(key: string): LockoutResult {
     const db = getDb();
-    const now = new Date().toISOString();
+    const increment = db.transaction((): LockoutResult => {
+        const now = new Date().toISOString();
+        db.prepare(
+            `INSERT INTO login_failures (key, count, last_failure) VALUES (?, 1, ?)
+             ON CONFLICT(key) DO UPDATE SET count = count + 1, last_failure = excluded.last_failure`
+        ).run(key, now);
 
-    // UPSERT: 增加计数
-    db.prepare(
-        `INSERT INTO login_failures (key, count, last_failure) VALUES (?, 1, ?)
-         ON CONFLICT(key) DO UPDATE SET count = count + 1, last_failure = excluded.last_failure`
-    ).run(key, now);
+        const row = db.prepare('SELECT * FROM login_failures WHERE key = ?').get(key) as any;
+        const count = row.count;
 
-    const row = db.prepare('SELECT * FROM login_failures WHERE key = ?').get(key) as any;
-    const count = row.count;
+        if (count >= MAX_FAILURES) {
+            const lockedUntil = new Date(Date.now() + LOCKOUT_DURATION_MS).toISOString();
+            db.prepare('UPDATE login_failures SET locked_until = ? WHERE key = ?').run(lockedUntil, key);
+            return { locked: true, remainingMs: LOCKOUT_DURATION_MS, failureCount: count };
+        }
 
-    if (count >= MAX_FAILURES) {
-        const lockedUntil = new Date(Date.now() + LOCKOUT_DURATION_MS).toISOString();
-        db.prepare('UPDATE login_failures SET locked_until = ? WHERE key = ?').run(lockedUntil, key);
-        return { locked: true, remainingMs: LOCKOUT_DURATION_MS, failureCount: count };
-    }
-
-    return { locked: false, remainingMs: 0, failureCount: count };
+        return { locked: false, remainingMs: 0, failureCount: count };
+    });
+    return increment.immediate();
 }
 
 export function resetFailures(key: string): void {

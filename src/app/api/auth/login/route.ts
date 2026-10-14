@@ -10,6 +10,7 @@ import { verifyPassword } from '@/lib/auth/password';
 import { createUserSession } from '@/lib/auth/session';
 import { writeAuditLog, AuditAction } from '@/lib/audit-logger';
 import { verifyCaptchaCookie } from '@/lib/auth/captcha';
+import { DIRECT_CLIENT_BUCKET, getClientIp } from '@/lib/auth/client-ip';
 import {
     checkRateLimit,
     checkLockout,
@@ -27,21 +28,13 @@ const DUMMY_HASH = '$2b$10$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW
 /** Bcrypt 最大有效输入长度（超过此长度会截断，且可能被用于 DoS 攻击） */
 const BCRYPT_MAX_BYTES = 72;
 
-/** 从请求中提取客户端 IP */
-function getClientIp(request: NextRequest): string {
-    return (
-        request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-        request.headers.get('x-real-ip') ||
-        'unknown'
-    );
-}
-
 export async function POST(request: NextRequest) {
     try {
         const clientIp = getClientIp(request);
 
-        // 1. IP 级速率限制：每分钟最多 10 次登录尝试
-        const rateResult = checkRateLimit(`login:${clientIp}`, 10, 60_000);
+        // 可信代理来源每分钟 10 次；direct 桶适当放宽，账号锁定仍独立生效。
+        const sourceLimit = clientIp === DIRECT_CLIENT_BUCKET ? 100 : 10;
+        const rateResult = checkRateLimit(`login:${clientIp}`, sourceLimit, 60_000);
         if (!rateResult.allowed) {
             const retryAfterSec = Math.ceil(rateResult.retryAfterMs / 1000);
             return NextResponse.json(
@@ -87,15 +80,15 @@ export async function POST(request: NextRequest) {
 
         const normalized = username.trim().toLowerCase();
 
-        // 🚨 防暴力锁号：失败 Key 使用 IP + 用户名组合
-        //    黑客从 IP-A 暴力尝试只会锁定 IP-A 对该用户的访问，
-        //    合法用户从 IP-B 仍可正常登录。
+        // 环境维度限制单一来源，账号维度阻止通过轮换转发 IP 持续尝试。
         const lockKey = `ip:${clientIp}:user:${normalized}`;
+        const accountLockKey = `account:${normalized}`;
 
-        // 4. 环境级锁定检查（IP + 用户名组合）
+        // 4. 同时检查环境和账号维度，避免轮换伪造的转发 IP 绕过锁定。
         const lockout = checkLockout(lockKey);
-        if (lockout.locked) {
-            const remainMin = Math.ceil(lockout.remainingMs / 60_000);
+        const accountLockout = checkLockout(accountLockKey);
+        if (lockout.locked || accountLockout.locked) {
+            const remainMin = Math.ceil(Math.max(lockout.remainingMs, accountLockout.remainingMs) / 60_000);
             // 不暴露账号存在状态，使用通用限流文案
             return NextResponse.json(
                 { error: `当前环境尝试次数过多，请 ${remainMin} 分钟后再试` },
@@ -110,25 +103,29 @@ export async function POST(request: NextRequest) {
             // 防计时攻击：执行一次虚假 bcrypt 比对，消耗相同 CPU 时间
             await verifyPassword(password, DUMMY_HASH);
 
-            // 记录失败（IP + 用户名组合，不影响其他 IP）
+            // 即使账号不存在也同时记录两个维度，避免泄露账号存在状态。
             recordFailure(lockKey);
+            recordFailure(accountLockKey);
             return NextResponse.json({ error: '用户名或密码错误' }, { status: 401 });
         }
 
         // 6. 验证密码
         const valid = await verifyPassword(password, user.passwordHash);
         if (!valid) {
-            const result = recordFailure(lockKey);
+            const environmentResult = recordFailure(lockKey);
+            const accountResult = recordFailure(accountLockKey);
             // 锁定后也不暴露账号存在状态
-            const msg = result.locked
+            const locked = environmentResult.locked || accountResult.locked;
+            const msg = locked
                 ? '当前环境尝试次数过多，请 15 分钟后再试'
                 : '用户名或密码错误';
-            const statusCode = result.locked ? 429 : 401;
+            const statusCode = locked ? 429 : 401;
             return NextResponse.json({ error: msg }, { status: statusCode });
         }
 
         // 登录成功：重置该环境的失败计数
         resetFailures(lockKey);
+        resetFailures(accountLockKey);
 
         // 创建会话
         await createUserSession(user.id);

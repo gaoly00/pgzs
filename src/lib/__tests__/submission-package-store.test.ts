@@ -80,4 +80,44 @@ describe('immutable submission package', () => {
       errors: expect.arrayContaining(['manifest.json hash 不一致']),
     });
   });
+
+  it('freezes an issuance PDF in the manifest and detects PDF tampering', () => {
+    const pdfBytes = Buffer.from('%PDF-1.7\nissued artifact');
+    const result = createImmutableSubmissionPackage({
+      id: randomUUID(),
+      tenantId: `tenant-${randomUUID()}`,
+      projectId: `project-${randomUUID()}`,
+      stage: 'issuance',
+      solutionVersionId: 'solution-1',
+      contentVersionIds: [],
+      calculationBytes: Buffer.from('calculation'),
+      reportBytes: Buffer.from('report'),
+      pdfBytes,
+      extraction: {},
+      preflight: { ok: true },
+      content: {},
+      reviewMetadata: { action: 'issue' },
+    });
+    created.push(result.packagePath);
+
+    expect(result.manifest.schemaVersion).toBe(3);
+    expect(result.pdfHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.manifest.files['report.pdf']).toEqual({
+      sha256: result.pdfHash,
+      size: pdfBytes.length,
+    });
+    expect(readImmutableSubmissionDocuments(result.packagePath).pdfBytes).toEqual(pdfBytes);
+    expect(verifyImmutableSubmissionPackage(result.packagePath, { pdfHash: result.pdfHash })).toEqual({
+      ok: true,
+      errors: [],
+    });
+
+    const pdfPath = path.join(process.cwd(), result.packagePath, 'report.pdf');
+    chmodSync(pdfPath, 0o644);
+    writeFileSync(pdfPath, Buffer.from('%PDF-1.7\ntampered'));
+    expect(verifyImmutableSubmissionPackage(result.packagePath, { pdfHash: result.pdfHash })).toEqual({
+      ok: false,
+      errors: expect.arrayContaining([expect.stringContaining('report.pdf')]),
+    });
+  });
 });

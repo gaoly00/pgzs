@@ -4,6 +4,7 @@ import { existsSync } from 'fs';
 import { writeAuditLog } from '@/lib/audit-logger';
 import { withAuth } from '@/lib/auth/with-auth';
 import { findUserById } from '@/lib/auth/store';
+import { hasBusinessRole } from '@/lib/organization-store';
 import { workflowApiError } from '@/lib/api/workflow-api-errors';
 import { getProjectFileHashes } from '@/lib/project-document-files';
 import { approvalStillValid } from '@/lib/project-workflow-domain';
@@ -189,9 +190,12 @@ export const GET = withAuth(async (
       targetType: 'project-workflow',
       details: JSON.stringify({ role: session.role }),
     });
+    const isProjectOwner = isProjectWorkflowOwner(session.tenantId, projectId, session.userId);
+    const canManageReportDrafts = isProjectOwner
+      && hasBusinessRole(session.tenantId, session.userId, 'valuer');
     return NextResponse.json({
       binding,
-      isProjectOwner: isProjectWorkflowOwner(session.tenantId, projectId, session.userId),
+      isProjectOwner,
       currentHashes,
       approvalValid,
       submissions: submissionViews,
@@ -206,7 +210,7 @@ export const GET = withAuth(async (
           actorDisplayName: actor?.displayName ?? null,
         };
       }),
-      pendingDrafts: session.role === 'valuer' || session.role === 'admin' || session.role === 'manager'
+      pendingDrafts: canManageReportDrafts
         ? listReportDrafts(session.tenantId, projectId)
         : [],
     });

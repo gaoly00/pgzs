@@ -32,7 +32,7 @@ describe('settings role visibility', () => {
     expect(screen.queryByText('管理员工具')).not.toBeInTheDocument();
   });
 
-  it('shows administrator tools to an institution administrator', async () => {
+  it('shows institution AI service to an institution administrator and does not show duplicate admin tools', async () => {
     vi.mocked(apiGet).mockResolvedValue({
       ok: true,
       data: { username: 'gaoly00', displayName: '高丽', role: 'admin' },
@@ -40,7 +40,9 @@ describe('settings role visibility', () => {
 
     render(<SettingsPage />);
 
-    await waitFor(() => expect(screen.getByText('管理员工具')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('机构 AI 服务')).toBeInTheDocument());
+    expect(screen.queryByText('管理员工具')).not.toBeInTheDocument();
+    expect(screen.queryByText('组织与人员')).not.toBeInTheDocument();
   });
 
   it('lets the current user update their display name without changing the login account', async () => {

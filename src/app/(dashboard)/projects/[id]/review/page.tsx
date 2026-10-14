@@ -47,6 +47,7 @@ import {
 } from "@/components/ui/select";
 import { apiGet, apiPatch, apiPost } from "@/lib/api-client";
 import { METHOD_LABELS } from "@/lib/solution-contract";
+import { ProjectAiReview } from "@/components/ai-review/project-ai-review";
 import type {
   ProjectSolutionBinding,
   ProjectWorkflowState,
@@ -188,6 +189,7 @@ export default function ReviewPage({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [comment, setComment] = useState("");
+  const [invalidateConfirmationOpen, setInvalidateConfirmationOpen] = useState(false);
   const [assignmentAction, setAssignmentAction] = useState<
     "submit_review" | "submit_final" | "approve_review" | "assign_existing" | null
   >(null);
@@ -245,15 +247,12 @@ export default function ReviewPage({
       workflow?.currentHashes?.calculation === approvedReview.calculationHash &&
       workflow?.currentHashes?.report === approvedReview.reportHash,
   );
-  const canReview =
-    user?.role === "reviewer" ||
-    user?.role === "admin" ||
-    user?.role === "manager";
-  const canFinalReview = user?.role === "admin" || user?.role === "manager";
-  const canOperate =
-    user?.role === "valuer" ||
-    user?.role === "admin" ||
-    user?.role === "manager";
+  const canReview = Boolean(user?.businessRoles?.includes("reviewer") || user?.role === "reviewer");
+  const canFinalReview = Boolean(user?.businessRoles?.includes("final_reviewer") || user?.role === "manager");
+  const canOperate = Boolean(
+    workflow?.isProjectOwner
+    && (user?.businessRoles?.includes("valuer") || user?.role === "valuer" || user?.role === "admin"),
+  );
   const isAssignedReviewer = pendingSubmission?.assigneeId === user?.userId;
   const isApprovedReviewAssignee = approvedReview?.assigneeId === user?.userId;
   const canEditPendingReview = Boolean(
@@ -489,6 +488,10 @@ export default function ReviewPage({
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-5">
           {loadError && <div className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">刷新失败，当前显示的是上次成功读取的状态：{loadError}</div>}
+          <ProjectAiReview
+            projectId={id}
+            enabled={Boolean(canOperate && ["working", "review_returned", "invalidated"].includes(state))}
+          />
           <Card>
             <CardHeader className="flex-row items-start justify-between gap-4">
               <div>
@@ -564,6 +567,8 @@ export default function ReviewPage({
                     disabled={busy || item.disabled}
                     onClick={() => item.action === "submit_review" || item.action === "submit_final"
                       ? void openAssignment(item.action)
+                      : item.action === "invalidate"
+                        ? setInvalidateConfirmationOpen(true)
                       : item.action === "approve" && state === "review_pending"
                         ? void openAssignment("approve_review")
                         : void runAction(item.action)}
@@ -604,53 +609,6 @@ export default function ReviewPage({
               </div>
             </CardContent>
           </Card>
-
-          {(workflow?.reviewReturns.length ?? 0) > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <RotateCcw className="h-5 w-5" />
-                  审核退回版本
-                </CardTitle>
-                <CardDescription>
-                  审核人退回时固定的 Word 与 Excel，项目工作底稿已从同一组文件继续。
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {workflow!.reviewReturns.map((artifact) => (
-                  <div key={artifact.id} className="rounded-lg border p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">
-                          第 {artifact.sourceSequence ?? "-"} 版 · {STAGE_LABEL[artifact.stage]}退回
-                        </span>
-                        <Badge variant={artifact.integrity.ok ? "secondary" : "destructive"}>
-                          {artifact.integrity.ok ? "文件完整" : "校验失败"}
-                        </Badge>
-                      </div>
-                      <Button asChild size="sm" variant="outline" disabled={!artifact.integrity.ok}>
-                        <a href={`/api/projects/${id}/workflow/review-returns/${artifact.id}/download`}>
-                          <Download className="h-4 w-4" />下载退回文件
-                        </a>
-                      </Button>
-                    </div>
-                    <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
-                      <p>Excel：{artifact.reviewedCalculationHash.slice(0, 16)}…</p>
-                      <p>Word：{artifact.reviewedReportHash.slice(0, 16)}…</p>
-                      <p>
-                        审核人：{formatUserIdentity(
-                          artifact.reviewerDisplayName,
-                          artifact.reviewerUsername,
-                          artifact.reviewerId,
-                        )}
-                      </p>
-                      <p>退回时间：{new Date(artifact.reviewedAt).toLocaleString("zh-CN")}</p>
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
 
           <Card>
             <CardHeader>
@@ -713,6 +671,25 @@ export default function ReviewPage({
                       </p>
                     )}
                   </div>
+                  {(() => {
+                    const reviewReturn = workflow?.reviewReturns.find((artifact) => (
+                      artifact.sourceSubmissionPackageId === item.id
+                      && (
+                        artifact.reviewedCalculationHash !== item.calculationHash
+                        || artifact.reviewedReportHash !== item.reportHash
+                      )
+                    ));
+                    if (!reviewReturn) return null;
+                    return (
+                      <div className="mt-3">
+                        <Button asChild size="sm" variant="outline" disabled={!reviewReturn.integrity.ok}>
+                          <a href={`/api/projects/${id}/workflow/review-returns/${reviewReturn.id}/download`}>
+                            <Download className="h-4 w-4" />下载审核修改稿
+                          </a>
+                        </Button>
+                      </div>
+                    );
+                  })()}
                 </div>
               ))}
               {!workflow?.submissions.length && (
@@ -826,6 +803,41 @@ export default function ReviewPage({
                 : assignmentAction === "approve_review"
                   ? "确认通过并提交终审"
                   : "确认提交"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={invalidateConfirmationOpen}
+        onOpenChange={(open) => {
+          if (!busy) setInvalidateConfirmationOpen(open);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>确认标记审批失效？</DialogTitle>
+            <DialogDescription>
+              当前已审核通过或已正式出具的版本将被标记为失效，项目会返回作业人继续修改。修改后需重新提交复审和终审。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setInvalidateConfirmationOpen(false)}
+              disabled={busy}
+            >
+              取消
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setInvalidateConfirmationOpen(false);
+                void runAction("invalidate");
+              }}
+              disabled={busy}
+            >
+              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              确认退回修改
             </Button>
           </DialogFooter>
         </DialogContent>

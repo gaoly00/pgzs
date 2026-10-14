@@ -15,6 +15,7 @@ import {
     ArrowRight,
     FileText,
     Building2,
+    FileCheck2,
     Activity,
     BarChart3,
     Loader2,
@@ -97,11 +98,18 @@ const ADMIN_CARDS = [
         tone: 'success' as const,
     },
     {
-        href: '/admin/users',
-        title: '用户管理',
-        description: '查看所有用户、分配角色权限',
-        icon: Users,
+        href: '/admin/organization',
+        title: '组织与人员',
+        description: '维护部门架构、员工账号、岗位角色与安全管理',
+        icon: Building2,
         tone: 'primary' as const,
+    },
+    {
+        href: '/admin/contracts',
+        title: '合同模板与规则',
+        description: '维护业务委托合同模板与合同编号自动生成规则',
+        icon: FileCheck2,
+        tone: 'warning' as const,
     },
     {
         href: '/admin/audit-logs',
@@ -118,6 +126,7 @@ function AdminHubContent() {
 
     const [stats, setStats] = useState<StatsData | null>(null);
     const [statsLoading, setStatsLoading] = useState(true);
+    const [renderedAt] = useState(() => Date.now());
 
     const fetchStats = useCallback(async () => {
         if (!isAdminOrManager) {
@@ -141,7 +150,7 @@ function AdminHubContent() {
     }, [fetchStats]);
 
     const formatRelativeTime = (iso: string) => {
-        const diff = Date.now() - new Date(iso).getTime();
+        const diff = renderedAt - new Date(iso).getTime();
         const minutes = Math.floor(diff / 60000);
         if (minutes < 1) return '刚刚';
         if (minutes < 60) return `${minutes} 分钟前`;

@@ -15,7 +15,8 @@ describe('project review workflow', () => {
     });
     expect(decideWorkflowTransition({ state: 'review_pending', reviewStage: 'review' }, 'return').nextState).toBe('review_returned');
     expect(decideWorkflowTransition({ state: 'review_returned' }, 'submit_review').nextState).toBe('review_pending');
-    expect(decideWorkflowTransition({ state: 'invalidated' }, 'submit_review').nextState).toBe('review_pending');
+    expect(() => decideWorkflowTransition({ state: 'invalidated' }, 'submit_review'))
+      .toThrow(InvalidWorkflowTransitionError);
     expect(decideWorkflowTransition({ state: 'review_pending', reviewStage: 'review' }, 'approve')).toEqual({
       nextState: 'final_pending',
       submissionStage: 'final_review',
@@ -46,11 +47,11 @@ describe('project review workflow', () => {
     }, 'issue')).toThrow('原审批已失效');
   });
 
-  it('allows report draft generation and adoption after invalidation', () => {
+  it('allows report draft generation only while the project is editable', () => {
     expect(canMutateReportDraft('working')).toBe(true);
     expect(canMutateReportDraft('review_returned')).toBe(true);
     expect(canMutateReportDraft('final_returned')).toBe(true);
-    expect(canMutateReportDraft('invalidated')).toBe(true);
+    expect(canMutateReportDraft('invalidated')).toBe(false);
     expect(canMutateReportDraft('review_pending')).toBe(false);
     expect(canMutateReportDraft('approved')).toBe(false);
   });

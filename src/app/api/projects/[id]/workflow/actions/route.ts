@@ -1,11 +1,10 @@
 import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 
-import { writeAuditLog } from '@/lib/audit-logger';
 import { withAuth } from '@/lib/auth/with-auth';
 import { workflowApiError } from '@/lib/api/workflow-api-errors';
-import { readCalculationWorkbook, writeCalculationWorkbook } from '@/lib/onlyoffice-calculation-store';
-import { writeOnlyOfficeReport } from '@/lib/onlyoffice-document-store';
+import { getCalculationDocumentKey, readCalculationWorkbook, writeCalculationWorkbook } from '@/lib/onlyoffice-calculation-store';
+import { getOnlyOfficeDocumentKey, writeOnlyOfficeReport } from '@/lib/onlyoffice-document-store';
 import { forceSaveOnlyOfficeDocument } from '@/lib/onlyoffice-force-save';
 import { convertDocxUrlToPdf } from '@/lib/onlyoffice-conversion';
 import { resolveOnlyOfficeAppBaseUrl } from '@/lib/onlyoffice-public-url';
@@ -20,6 +19,7 @@ import {
 import { buildContentPayload } from '@/lib/report-content-payload';
 import { getContentVersionsByIds } from '@/lib/repositories/content-version-repo';
 import { getProjectForReadAccess } from '@/lib/repositories/project-repo';
+import { assertIssuancePaymentReady } from '@/lib/repositories/commercial-repo';
 import {
   approveReviewAndCreateFinalSubmission,
   assertProjectWorkflowAccess,
@@ -53,6 +53,8 @@ import {
   issuanceDownloadFileName,
 } from '@/lib/submission-download';
 import { preflightWorkbook } from '@/lib/xlsx-output-contract';
+import { getAiReviewPolicy, getLatestAiReviewRun } from '@/lib/ai-review/repository';
+import { AiReviewSubmissionError, assertAiReviewReadyForSubmission } from '@/lib/ai-review/submission-gate';
 
 type ReviewIssueInput = {
   targetType?: 'report' | 'calculation' | 'general';
@@ -80,18 +82,6 @@ function getDocumentServerUrl(): string {
 
 function safeOfficeTitle(value: string): string {
   return value.replace(/[\\/:*?"<>|\r\n]+/g, '-').trim() || '估价报告';
-}
-
-function auditAction(session: { userId: string; username: string; tenantId: string; role: string }, projectId: string, action: string): void {
-  writeAuditLog({
-    action: `workflow.${action}`,
-    userId: session.userId,
-    username: session.username,
-    tenantId: session.tenantId,
-    targetId: projectId,
-    targetType: 'project-workflow',
-    details: JSON.stringify({ role: session.role }),
-  });
 }
 
 async function saveAndReadReviewCopies(input: {
@@ -246,7 +236,29 @@ export const POST = withAuth(async (
       }
     }
 
+    if (action === 'submit_review' || action === 'submit_final') {
+      await Promise.all([
+        forceSaveOnlyOfficeDocument({ key: getCalculationDocumentKey(session.tenantId, projectId) }),
+        forceSaveOnlyOfficeDocument({ key: getOnlyOfficeDocumentKey(session.tenantId, projectId) }),
+      ]);
+    }
+
     const currentHashes = getProjectFileHashes(session.tenantId, projectId);
+    let aiReviewSnapshot: ReturnType<typeof getLatestAiReviewRun> | undefined;
+    if (action === 'submit_review') {
+      try {
+        aiReviewSnapshot = assertAiReviewReadyForSubmission({
+          required: getAiReviewPolicy(session.tenantId).requireBeforeReview,
+          run: getLatestAiReviewRun(session.tenantId, projectId),
+          currentHashes,
+        });
+      } catch (error) {
+        if (error instanceof AiReviewSubmissionError) {
+          return NextResponse.json({ error: error.message }, { status: 409 });
+        }
+        throw error;
+      }
+    }
     const approvedFinal = submissions.find((item) => item.stage === 'final_review' && item.status === 'approved');
     const approvedReviewMatchesCurrent = Boolean(approvedReview && approvalStillValid({
       state: binding.workflowState,
@@ -309,16 +321,19 @@ export const POST = withAuth(async (
             && event.submissionPackageId === approvedFinal.id
             && event.toState === 'approved')
         : undefined;
-      if (action === 'issue' && (!approvedFinal || !approvalEvent)) {
-        return NextResponse.json({ error: '终审审批来源不完整，不能签发' }, { status: 409 });
-      }
+    if (action === 'issue' && (!approvedFinal || !approvalEvent)) {
+      return NextResponse.json({ error: '终审审批来源不完整，不能签发' }, { status: 409 });
+    }
+    if (action === 'issue') {
+      assertIssuancePaymentReady(session.tenantId, projectId);
+    }
       const project = action === 'issue'
         ? getProjectForReadAccess(session.tenantId, projectId, session.userId, session.role)
         : null;
       if (action === 'issue' && !project) {
         return NextResponse.json({ error: '项目不存在' }, { status: 404 });
       }
-      let issuanceDownload: { bytes: Buffer; fileName: string } | null = null;
+      let issuancePdfBytes: Buffer | undefined;
       if (action === 'issue') {
         const tenant = encodeURIComponent(session.tenantId);
         const access = createOnlyOfficeToken(
@@ -328,9 +343,8 @@ export const POST = withAuth(async (
         const sourceUrl = `${getAppBaseUrl(request)}/api/projects/${encodeURIComponent(projectId)}`
           + `/workflow/submissions/${encodeURIComponent(approvedFinal!.id)}`
           + `/report-source?tenant=${tenant}&access=${access}`;
-        let pdfBytes: Buffer;
         try {
-          pdfBytes = await convertDocxUrlToPdf({
+          issuancePdfBytes = await convertDocxUrlToPdf({
             documentServerUrl: getDocumentServerUrl(),
             sourceUrl,
             key: `issuance-${approvedFinal!.id}-${approvedFinal!.reportHash.slice(0, 16)}`,
@@ -341,23 +355,24 @@ export const POST = withAuth(async (
             error: error instanceof Error ? error.message : 'PDF 生成失败',
           }, { status: 502 });
         }
-        issuanceDownload = {
-          bytes: createIssuanceDocumentsZip({
-            calculationBytes,
-            reportBytes,
-            pdfBytes,
-            projectName: project!.name,
-            sequence: approvedFinal!.sequence,
-          }),
-          fileName: issuanceDownloadFileName({
-            projectName: project!.name,
-            sequence: approvedFinal!.sequence,
-          }),
-        };
       }
       const reviewMetadata = {
         action,
         comment,
+        ...(action === 'submit_review' && aiReviewSnapshot ? {
+          aiReview: {
+            runId: aiReviewSnapshot.id,
+            calculationHash: aiReviewSnapshot.calculationHash,
+            reportHash: aiReviewSnapshot.reportHash,
+            serviceScope: aiReviewSnapshot.serviceScope,
+            provider: aiReviewSnapshot.provider,
+            model: aiReviewSnapshot.model,
+            rulesVersion: aiReviewSnapshot.rulesVersion,
+            completedAt: aiReviewSnapshot.completedAt,
+            findings: [...aiReviewSnapshot.localFindings, ...aiReviewSnapshot.aiFindings],
+            handling: aiReviewSnapshot.handling,
+          },
+        } : {}),
         ...(approvedFinal && approvalEvent ? {
           finalApproval: {
             submissionPackageId: approvedFinal.id,
@@ -381,6 +396,7 @@ export const POST = withAuth(async (
         methodReason: binding.methodReason,
         calculationBytes,
         reportBytes,
+        pdfBytes: issuancePdfBytes,
         extraction,
         preflight,
         content,
@@ -388,6 +404,25 @@ export const POST = withAuth(async (
       });
       const base = action === 'issue' ? approvedFinal : submissions[0];
       try {
+        const issuanceDownload = action === 'issue'
+          ? (() => {
+              const stored = readImmutableSubmissionDocuments(files.packagePath);
+              if (!stored.pdfBytes) throw new Error('正式出具包未保存 PDF');
+              return {
+                bytes: createIssuanceDocumentsZip({
+                  calculationBytes: stored.calculationBytes,
+                  reportBytes: stored.reportBytes,
+                  pdfBytes: stored.pdfBytes,
+                  projectName: project!.name,
+                  sequence: approvedFinal!.sequence,
+                }),
+                fileName: issuanceDownloadFileName({
+                  projectName: project!.name,
+                  sequence: approvedFinal!.sequence,
+                }),
+              };
+            })()
+          : null;
         const result = createSubmissionAndTransition({
           submission: {
             id,
@@ -415,7 +450,6 @@ export const POST = withAuth(async (
           eventType: action,
           details: { comment },
         });
-        auditAction(session, projectId, action);
         if (action === 'issue' && issuanceDownload) {
           return new Response(new Uint8Array(issuanceDownload.bytes), {
             status: 201,
@@ -431,6 +465,26 @@ export const POST = withAuth(async (
         removeUncommittedSubmissionPackage(files.packagePath);
         throw error;
       }
+    }
+
+    if (action === 'invalidate') {
+      const target = binding.workflowState === 'issued'
+        ? submissions.find((item) => item.stage === 'issuance' && item.status === 'issued')
+        : approvedFinal;
+      if (!target) return NextResponse.json({ error: '没有可失效的审批版本' }, { status: 409 });
+      const result = updateSubmissionAndTransition({
+        tenantId: session.tenantId,
+        submissionPackageId: target.id,
+        expectedStatus: target.status,
+        nextStatus: 'invalidated',
+        expectedState: binding.workflowState,
+        nextState: decision.nextState,
+        actorId: session.userId,
+        actorRole: session.role,
+        eventType: 'invalidate',
+        details: { comment },
+      });
+      return NextResponse.json(result);
     }
 
     if (!pending || pending.projectId !== projectId || pending.status !== 'submitted') {
@@ -540,7 +594,6 @@ export const POST = withAuth(async (
             submissionId: pending.id,
           });
         } catch { /* 复审移交已提交，临时副本可由后续清理任务回收。 */ }
-        auditAction(session, projectId, action);
         return NextResponse.json(result, { status: 201 });
       } catch (error) {
         removeUncommittedSubmissionPackage(files.packagePath);
@@ -567,7 +620,6 @@ export const POST = withAuth(async (
           submissionId: pending.id,
         });
       } catch { /* 审批已提交，审核临时副本可由后续清理任务回收。 */ }
-      auditAction(session, projectId, action);
       return NextResponse.json(result);
     }
 
@@ -639,28 +691,11 @@ export const POST = withAuth(async (
           submissionId: pending.id,
         });
       } catch { /* 退回版本已固定，临时副本清理失败不影响业务结果。 */ }
-      auditAction(session, projectId, action);
       return NextResponse.json(result);
     }
 
-    const target = binding.workflowState === 'issued'
-      ? submissions.find((item) => item.stage === 'issuance' && item.status === 'issued')
-      : approvedFinal;
-    if (!target) return NextResponse.json({ error: '没有可失效的审批版本' }, { status: 409 });
-    const result = updateSubmissionAndTransition({
-      tenantId: session.tenantId,
-      submissionPackageId: target.id,
-      expectedStatus: target.status,
-      nextStatus: 'invalidated',
-      expectedState: binding.workflowState,
-      nextState: decision.nextState,
-      actorId: session.userId,
-      actorRole: session.role,
-      eventType: 'invalidate',
-      details: { comment },
-    });
-    auditAction(session, projectId, action);
-    return NextResponse.json(result);
+    return NextResponse.json({ error: '工作流操作无效' }, { status: 400 });
+
   } catch (error) {
     if (error instanceof InvalidWorkflowTransitionError) {
       return NextResponse.json({ error: error.message }, { status: 409 });

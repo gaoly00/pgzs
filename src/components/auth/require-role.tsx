@@ -16,12 +16,15 @@ import Link from 'next/link';
 import { apiGet } from '@/lib/api-client';
 
 export type UserRole = 'admin' | 'manager' | 'reviewer' | 'valuer';
+export type BusinessRole = 'valuer' | 'reviewer' | 'final_reviewer' | 'institution_viewer' | 'finance';
 
 interface CurrentUser {
     userId: string;
     username: string;
     role: UserRole;
     tenantId: string;
+    businessRoles?: BusinessRole[];
+    organizationUnitId?: string | null;
 }
 
 interface RequireRoleProps {

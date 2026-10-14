@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { getDb } from '../index';
+import { runAddColumnMigration } from '../schema';
 
 describe('database schema', () => {
     const ids = ['template-tenant-a', 'template-tenant-b', 'template-legacy'];
@@ -23,6 +24,28 @@ describe('database schema', () => {
     it('adds the optional user display name column', () => {
         const columns = getDb().prepare('PRAGMA table_info(users)').all() as { name: string }[];
         expect(columns.some((column) => column.name === 'display_name')).toBe(true);
+    });
+
+    it('creates organization, membership, and business identity storage', () => {
+        const db = getDb();
+        for (const table of ['organization_units', 'user_organization_memberships', 'user_business_roles']) {
+            const row = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+            expect(row).toBeTruthy();
+        }
+        const projectColumns = db.prepare('PRAGMA table_info(projects)').all() as { name: string }[];
+        expect(projectColumns.some((column) => column.name === 'organization_unit_id')).toBe(true);
+    });
+
+    it('creates the minimal commercial card storage and accepts the finance identity', () => {
+        const db = getDb();
+        for (const table of ['project_commercial_cards', 'project_payment_events', 'project_commission_splits']) {
+            const row = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+            expect(row).toBeTruthy();
+        }
+        const definition = db.prepare(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user_business_roles'",
+        ).get() as { sql: string };
+        expect(definition.sql).toContain("'finance'");
     });
 
     it('adds tenant metadata to word templates', () => {
@@ -72,6 +95,30 @@ describe('database schema', () => {
         }));
     });
 
+    it('creates contract management tables and supports template and project contract fields', () => {
+        const db = getDb();
+        for (const table of ['contract_number_rules', 'contract_templates', 'project_contracts', 'contract_events']) {
+            const row = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+            expect(row).toBeTruthy();
+        }
+        const templateCols = db.prepare('PRAGMA table_info(contract_templates)').all() as { name: string }[];
+        expect(templateCols.some((c) => c.name === 'category')).toBe(true);
+        expect(templateCols.some((c) => c.name === 'file_path')).toBe(true);
+        expect(templateCols.some((c) => c.name === 'date_format')).toBe(true);
+
+        const ruleCols = db.prepare('PRAGMA table_info(contract_number_rules)').all() as { name: string }[];
+        expect(ruleCols.some((c) => c.name === 'date_format')).toBe(true);
+
+        const projectContractCols = db.prepare('PRAGMA table_info(project_contracts)').all() as { name: string }[];
+        expect(projectContractCols.some((c) => c.name === 'contract_type')).toBe(true);
+        expect(projectContractCols.some((c) => c.name === 'file_path')).toBe(true);
+        const contractIndexes = db.prepare('PRAGMA index_list(project_contracts)').all() as { name: string; unique: number }[];
+        expect(contractIndexes).toContainEqual(expect.objectContaining({
+            name: 'idx_project_contracts_tenant_number',
+            unique: 1,
+        }));
+    });
+
     it('filters word templates by tenant while keeping legacy templates visible', () => {
         const db = getDb();
         const now = new Date().toISOString();
@@ -94,5 +141,19 @@ describe('database schema', () => {
         ).all('tenant-a', ...ids) as { id: string }[];
 
         expect(visible.map((row) => row.id)).toEqual(['template-legacy', 'template-tenant-a']);
+    });
+
+    it('ignores only duplicate-column migrations and rethrows other failures', () => {
+        expect(() => runAddColumnMigration({
+            exec: () => { throw Object.assign(new Error('duplicate column name: display_name'), { code: 'SQLITE_ERROR' }); },
+        }, 'ALTER TABLE users ADD COLUMN display_name TEXT')).not.toThrow();
+
+        expect(() => runAddColumnMigration({
+            exec: () => { throw new Error('disk I/O error'); },
+        }, 'ALTER TABLE users ADD COLUMN display_name TEXT')).toThrow('disk I/O error');
+
+        expect(() => runAddColumnMigration({
+            exec: () => { throw Object.assign(new Error('duplicate column name: display_name'), { code: 'SQLITE_IOERR' }); },
+        }, 'ALTER TABLE users ADD COLUMN display_name TEXT')).toThrow('duplicate column name');
     });
 });

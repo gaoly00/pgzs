@@ -6,6 +6,7 @@ import { NextRequest } from 'next/server';
 
 import { verifySession } from '@/lib/auth/session';
 import { getDb } from '@/lib/db/index';
+import { getUserOrganizationUnitScope, setUserBusinessRoles } from '@/lib/organization-store';
 import { convertDocxUrlToPdf } from '@/lib/onlyoffice-conversion';
 import { writeCalculationWorkbook } from '@/lib/onlyoffice-calculation-store';
 import { writeOnlyOfficeReport } from '@/lib/onlyoffice-document-store';
@@ -19,6 +20,7 @@ import {
   listProjectReviewReturnArtifacts,
   listProjectSubmissionPackages,
 } from '@/lib/repositories/project-workflow-repo';
+import { confirmProjectPayment, recordProjectPayment, upsertProjectCommercialCard } from '@/lib/repositories/commercial-repo';
 import {
   ensureReviewWorkingCopy,
   removeUncommittedReviewReturnArtifact,
@@ -79,11 +81,13 @@ describe('review workflow actions', () => {
     insertUser.run(valuerId, valuerId, 'valuer', tenantId, now);
     insertUser.run(reviewerId, reviewerId, 'reviewer', tenantId, now);
     insertUser.run(managerId, managerId, 'manager', tenantId, now);
+    getUserOrganizationUnitScope(tenantId, valuerId);
+    getUserOrganizationUnitScope(tenantId, reviewerId);
     db.prepare(
       `INSERT INTO projects (
-        id, tenant_id, user_id, name, valuation_date, created_by, created_at, updated_at
-       ) VALUES (?, ?, ?, '审核动作测试项目', '', ?, ?, ?)`,
-    ).run(projectId, tenantId, valuerId, valuerId, now, now);
+        id, tenant_id, user_id, name, valuation_date, created_by, created_at, updated_at, organization_unit_id
+       ) VALUES (?, ?, ?, '审核动作测试项目', '', ?, ?, ?, ?)`,
+    ).run(projectId, tenantId, valuerId, valuerId, now, now, `default:${tenantId}`);
     db.prepare(
       `INSERT INTO solution_versions (
         id, tenant_id, solution_key, name, description, version_number, status,
@@ -220,6 +224,7 @@ describe('review approval handoff', () => {
   const valuerId = `handoff-valuer-${suffix}`;
   const reviewerId = `handoff-reviewer-${suffix}`;
   const managerId = `handoff-manager-${suffix}`;
+  const financeId = `handoff-finance-${suffix}`;
   const solutionId = `handoff-solution-${suffix}`;
   const reviewSubmissionId = `handoff-review-${suffix}`;
   let finalPackagePath = '';
@@ -237,11 +242,15 @@ describe('review approval handoff', () => {
     insertUser.run(valuerId, valuerId, 'valuer', tenantId, now);
     insertUser.run(reviewerId, reviewerId, 'reviewer', tenantId, now);
     insertUser.run(managerId, managerId, 'manager', tenantId, now);
+    insertUser.run(financeId, financeId, 'valuer', tenantId, now);
+    setUserBusinessRoles({ tenantId, userId: financeId, roles: ['finance'] });
+    getUserOrganizationUnitScope(tenantId, valuerId);
+    getUserOrganizationUnitScope(tenantId, reviewerId);
     db.prepare(
       `INSERT INTO projects (
-        id, tenant_id, user_id, name, valuation_date, created_by, created_at, updated_at
-       ) VALUES (?, ?, ?, '复审移交测试项目', '', ?, ?, ?)`,
-    ).run(projectId, tenantId, valuerId, valuerId, now, now);
+        id, tenant_id, user_id, name, valuation_date, created_by, created_at, updated_at, organization_unit_id
+       ) VALUES (?, ?, ?, '复审移交测试项目', '', ?, ?, ?, ?)`,
+    ).run(projectId, tenantId, valuerId, valuerId, now, now, `default:${tenantId}`);
     db.prepare(
       `INSERT INTO solution_versions (
         id, tenant_id, solution_key, name, description, version_number, status,
@@ -418,6 +427,40 @@ describe('review approval handoff', () => {
     expect(finalApproved.status).toBe(200);
     expect(getProjectSolutionBinding(tenantId, projectId)?.workflowState).toBe('approved');
 
+    upsertProjectCommercialCard({
+      tenantId,
+      projectId,
+      actorId: valuerId,
+      expectedAmountCents: 10_000,
+      requireFullPaymentBeforeIssuance: true,
+    });
+    const managerIssue = await workflowAction(
+      new NextRequest(`http://localhost/api/projects/${projectId}/workflow/actions`, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'issue' }),
+      }),
+      { params: Promise.resolve({ id: projectId }) },
+    );
+    expect(managerIssue.status).toBe(404);
+    expect(getProjectSolutionBinding(tenantId, projectId)?.workflowState).toBe('approved');
+
+    vi.mocked(verifySession).mockResolvedValue({
+      userId: valuerId,
+      username: valuerId,
+      role: 'valuer',
+      tenantId,
+    } as never);
+    const paymentBlockedIssue = await workflowAction(
+      new NextRequest(`http://localhost/api/projects/${projectId}/workflow/actions`, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'issue' }),
+      }),
+      { params: Promise.resolve({ id: projectId }) },
+    );
+    expect(paymentBlockedIssue.status).toBe(409);
+    expect((await paymentBlockedIssue.json()).error).toContain('项目尚未足额回款且未特批放行');
+    expect(getProjectSolutionBinding(tenantId, projectId)?.workflowState).toBe('approved');
+
     const reportToken = createOnlyOfficeToken(
       projectId,
       `issuance-pdf:${tenantId}:${resubmittedFinal!.id}`,
@@ -434,15 +477,19 @@ describe('review approval handoff', () => {
       readImmutableSubmissionDocuments(resubmittedFinal!.packagePath).reportBytes,
     )).toBe(true);
 
-    const managerIssue = await workflowAction(
-      new NextRequest(`http://localhost/api/projects/${projectId}/workflow/actions`, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'issue' }),
-      }),
-      { params: Promise.resolve({ id: projectId }) },
-    );
-    expect(managerIssue.status).toBe(404);
-    expect(getProjectSolutionBinding(tenantId, projectId)?.workflowState).toBe('approved');
+    const payment = recordProjectPayment({
+      tenantId,
+      projectId,
+      actorId: valuerId,
+      amountCents: 10_000,
+      receivedAt: '2026-08-22',
+    });
+    confirmProjectPayment({
+      tenantId,
+      projectId,
+      paymentId: payment.id,
+      actorId: financeId,
+    });
 
     vi.mocked(convertDocxUrlToPdf).mockRejectedValueOnce(new Error('PDF 转换测试失败'));
     vi.mocked(verifySession).mockResolvedValue({
@@ -489,5 +536,29 @@ describe('review approval handoff', () => {
       baseCalculationHash: resubmittedFinal!.calculationHash,
       baseReportHash: resubmittedFinal!.reportHash,
     });
-  });
+    const issuedSubmission = listProjectSubmissionPackages(tenantId, projectId)[0];
+    const issuedDocuments = readImmutableSubmissionDocuments(issuedSubmission.packagePath);
+    expect(issuedDocuments.pdfBytes?.equals(pdfBytes)).toBe(true);
+    expect(verifyImmutableSubmissionPackage(issuedSubmission.packagePath)).toEqual({ ok: true, errors: [] });
+
+    vi.mocked(verifySession).mockResolvedValue({
+      userId: managerId,
+      username: managerId,
+      role: 'manager',
+      tenantId,
+    } as never);
+    const invalidated = await workflowAction(
+      new NextRequest(`http://localhost/api/projects/${projectId}/workflow/actions`, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'invalidate' }),
+      }),
+      { params: Promise.resolve({ id: projectId }) },
+    );
+    expect(invalidated.status).toBe(200);
+    expect(getProjectSolutionBinding(tenantId, projectId)?.workflowState).toBe('invalidated');
+    expect(listProjectSubmissionPackages(tenantId, projectId)[0]).toMatchObject({
+      stage: 'issuance',
+      status: 'invalidated',
+    });
+  }, 15_000);
 });

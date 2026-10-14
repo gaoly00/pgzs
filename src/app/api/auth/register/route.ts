@@ -11,13 +11,17 @@ import { hashPassword } from '@/lib/auth/password';
 import { createUserSession } from '@/lib/auth/session';
 import { checkRateLimit } from '@/lib/auth/rate-limiter';
 import { validateInstitutionName } from '@/lib/institution-name';
+import { DIRECT_CLIENT_BUCKET, getClientIp } from '@/lib/auth/client-ip';
 
-/** 从请求中提取客户端 IP */
-function getClientIp(request: NextRequest): string {
-    return (
-        request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-        request.headers.get('x-real-ip') ||
-        'unknown'
+const REGISTER_WINDOW_MS = 60 * 60 * 1000;
+const REGISTER_GLOBAL_LIMIT = 100;
+const REGISTER_USERNAME_LIMIT = 3;
+
+function tooManyRequests(retryAfterMs: number) {
+    const retryAfterSec = Math.ceil(retryAfterMs / 1000);
+    return NextResponse.json(
+        { error: '注册请求过于频繁，请稍后重试' },
+        { status: 429, headers: { 'Retry-After': String(retryAfterSec) } },
     );
 }
 
@@ -25,17 +29,17 @@ export async function POST(request: NextRequest) {
     try {
         const clientIp = getClientIp(request);
 
-        // IP 级速率限制：每小时最多 5 次注册
-        const rateResult = checkRateLimit(`register:${clientIp}`, 5, 3600_000);
+        // 可信代理来源每小时 5 次；无可信代理时使用较宽的稳定桶，避免低阈值全局误伤。
+        const sourceLimit = clientIp === DIRECT_CLIENT_BUCKET ? REGISTER_GLOBAL_LIMIT : 5;
+        const rateResult = checkRateLimit(`register:${clientIp}`, sourceLimit, REGISTER_WINDOW_MS);
         if (!rateResult.allowed) {
-            const retryAfterSec = Math.ceil(rateResult.retryAfterMs / 1000);
-            return NextResponse.json(
-                { error: `注册请求过于频繁，请稍后重试` },
-                {
-                    status: 429,
-                    headers: { 'Retry-After': String(retryAfterSec) },
-                },
-            );
+            return tooManyRequests(rateResult.retryAfterMs);
+        }
+
+        // 独立全局兜底使轮换可信代理地址也不能无限注册。
+        const globalRate = checkRateLimit('register:global', REGISTER_GLOBAL_LIMIT, REGISTER_WINDOW_MS);
+        if (!globalRate.allowed) {
+            return tooManyRequests(globalRate.retryAfterMs);
         }
 
         const body = await request.json();
@@ -65,6 +69,14 @@ export async function POST(request: NextRequest) {
 
         // 检查用户名是否已存在（大小写不敏感）
         const normalized = username.trim().toLowerCase();
+        const usernameRate = checkRateLimit(
+            `register:username:${normalized}`,
+            REGISTER_USERNAME_LIMIT,
+            REGISTER_WINDOW_MS,
+        );
+        if (!usernameRate.allowed) {
+            return tooManyRequests(usernameRate.retryAfterMs);
+        }
         const existing = findUserByUsername(normalized);
         if (existing) {
             return NextResponse.json({ error: '该用户名已被注册' }, { status: 409 });

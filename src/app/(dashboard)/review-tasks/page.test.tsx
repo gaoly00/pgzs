@@ -40,6 +40,22 @@ describe('review task inbox', () => {
             assigneeDisplayName: '李复审',
             submittedAt: '2026-07-27T14:01:40.392Z',
           }],
+          completedTasks: [{
+            submissionPackageId: 'completed-1',
+            projectId: 'project-completed-1',
+            projectName: '已审核项目',
+            projectNumber: 'JCJX-002',
+            stage: 'final_review',
+            status: 'approved',
+            submittedById: 'valuer-2',
+            submittedByUsername: 'wangzuoye',
+            submittedByDisplayName: '王作业',
+            assigneeId: 'reviewer-1',
+            assigneeUsername: 'fushen',
+            assigneeDisplayName: '李终审',
+            submittedAt: '2026-07-27T14:01:40.392Z',
+            completedAt: '2026-07-28T14:01:40.392Z',
+          }],
         },
       } as never;
     });
@@ -52,6 +68,13 @@ describe('review task inbox', () => {
     expect(screen.getByText('JCJX-001')).toBeInTheDocument();
     expect(screen.getByText('张作业（zuoyeren）')).toBeInTheDocument();
     expect(screen.getByText('李复审（fushen）')).toBeInTheDocument();
+    expect(screen.getByText('审核完成')).toBeInTheDocument();
+    expect(screen.getByText('已审核项目')).toBeInTheDocument();
+    expect(screen.getByText('已通过')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '查看审核' })).toHaveAttribute(
+      'href',
+      '/projects/project-completed-1/review',
+    );
     expect(screen.getByRole('link', { name: '进入审核' })).toHaveAttribute(
       'href',
       '/projects/project-1/review',
@@ -89,6 +112,7 @@ describe('review task inbox', () => {
             assigneeDisplayName: 'legacy-reviewer',
             submittedAt: '2026-07-27T14:01:40.392Z',
           }],
+          completedTasks: [],
         },
       } as never;
     });

@@ -13,7 +13,9 @@ import {
   verifyImmutableSubmissionPackage,
 } from '@/lib/submission-package-store';
 import {
+  createIssuanceDocumentsZip,
   createSubmissionDocumentsZip,
+  issuanceDownloadFileName,
   submissionDownloadFileName,
 } from '@/lib/submission-download';
 
@@ -71,18 +73,36 @@ export const GET = withAuth(async (
     );
     if (!project) return NextResponse.json({ error: '项目不存在' }, { status: 404 });
 
-    const zipBytes = createSubmissionDocumentsZip({
-      ...readImmutableSubmissionDocuments(submission.packagePath),
-      projectName: project.name,
-      sequence: submission.sequence,
-      stageLabel: STAGE_LABEL[submission.stage],
-      versionLabel: '提交',
-    });
-    const fileName = submissionDownloadFileName({
-      projectName: project.name,
-      sequence: submission.sequence,
-      stageLabel: STAGE_LABEL[submission.stage],
-    });
+    const documents = readImmutableSubmissionDocuments(submission.packagePath);
+    if (submission.stage === 'issuance' && !documents.pdfBytes) {
+      return NextResponse.json(
+        { error: '该历史出具版本未保存原始 PDF，无法保证重新生成文件与正式出具原件一致' },
+        { status: 409 },
+      );
+    }
+    const zipBytes = submission.stage === 'issuance'
+      ? createIssuanceDocumentsZip({
+          calculationBytes: documents.calculationBytes,
+          reportBytes: documents.reportBytes,
+          pdfBytes: documents.pdfBytes!,
+          projectName: project.name,
+          sequence: submission.sequence,
+        })
+      : createSubmissionDocumentsZip({
+          calculationBytes: documents.calculationBytes,
+          reportBytes: documents.reportBytes,
+          projectName: project.name,
+          sequence: submission.sequence,
+          stageLabel: STAGE_LABEL[submission.stage],
+          versionLabel: '提交',
+        });
+    const fileName = submission.stage === 'issuance'
+      ? issuanceDownloadFileName({ projectName: project.name, sequence: submission.sequence })
+      : submissionDownloadFileName({
+          projectName: project.name,
+          sequence: submission.sequence,
+          stageLabel: STAGE_LABEL[submission.stage],
+        });
     writeAuditLog({
       action: 'workflow.submission.download',
       userId: session.userId,

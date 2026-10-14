@@ -153,6 +153,11 @@ export interface WorkflowReviewTask {
     submittedAt: string;
 }
 
+export interface CompletedWorkflowReviewTask extends WorkflowReviewTask {
+    status: 'returned' | 'approved';
+    completedAt: string;
+}
+
 export type ReviewIssueStatus = 'open' | 'resolved';
 export type ReviewIssueTarget = 'report' | 'calculation' | 'general';
 

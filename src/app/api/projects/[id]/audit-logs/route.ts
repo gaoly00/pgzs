@@ -36,37 +36,10 @@ export const GET = withAuth(async (
 });
 
 export const POST = withAuth(async (
-    request: NextRequest,
-    session,
-    context: { params: Promise<{ id: string }> },
+    _request: NextRequest,
 ) => {
-    const { id: projectId } = await context.params;
-    const { action, details } = await request.json().catch(() => ({}));
-
-    const project = getProject(session.tenantId, projectId, session.userId);
-    if (!project) {
-        return NextResponse.json({ error: 'Project not found' }, { status: 404 });
-    }
-
-    if (!action) {
-        return NextResponse.json({ error: 'Missing action' }, { status: 400 });
-    }
-
-    const db = getDb();
-    const timestamp = new Date().toISOString();
-    db.prepare(
-        `INSERT INTO audit_logs (timestamp, action, user_id, username, tenant_id, detail, target_id, target_type)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-        timestamp,
-        action,
-        session.userId,
-        session.username,
-        session.tenantId,
-        details || null,
-        projectId,
-        'project',
+    return NextResponse.json(
+        { error: '审计日志只能由服务端业务操作生成' },
+        { status: 405, headers: { Allow: 'GET' } },
     );
-
-    return NextResponse.json({ ok: true });
 });

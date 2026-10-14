@@ -31,6 +31,7 @@ interface ExtractionResult {
 }
 interface WorkflowResponse {
   binding: ProjectSolutionBinding | null;
+  isProjectOwner: boolean;
   currentHashes: { calculation?: string; report?: string } | null;
   approvalValid: boolean;
   submissions: SubmissionPackage[];
@@ -46,7 +47,6 @@ export function ProjectCalculationWorkspace({
   active: boolean;
 }) {
   const { user, loading: userLoading } = useCurrentUser();
-  const canOperate = user?.role === 'valuer' || user?.role === 'admin' || user?.role === 'manager';
   const hostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<OnlyOfficeEditorInstance | null>(null);
   const [binding, setBinding] = useState<BindingResponse | null>(null);
@@ -60,17 +60,26 @@ export function ProjectCalculationWorkspace({
   const [workflowError, setWorkflowError] = useState<string | null>(null);
   const [infoPanelOpen, setInfoPanelOpen] = useState(false);
   const [documentKey, setDocumentKey] = useState('');
+  const [editorReady, setEditorReady] = useState(false);
   const workflowRequestRef = useRef(0);
   const activeReviewSubmission = findAssignedReviewSubmission({
     workflowState: workflow?.binding?.workflowState,
     submissions: workflow?.submissions ?? [],
     userId: user?.userId,
     role: user?.role,
+    businessRoles: user?.businessRoles,
   });
+  const activeReviewSubmissionId = activeReviewSubmission?.id ?? null;
+  const workflowReady = workflow !== null;
+  const workflowState = workflow?.binding?.workflowState ?? binding?.binding?.workflowState;
+  const canOperate = Boolean(
+    workflow?.isProjectOwner
+    && (user?.businessRoles?.includes('valuer') || user?.role === 'valuer' || user?.role === 'admin'),
+  );
   const isReviewWorkspace = Boolean(activeReviewSubmission);
   const canEditProjectCalculation = canOperate
     && ['working', 'review_returned', 'final_returned', 'invalidated']
-      .includes(binding?.binding?.workflowState ?? '');
+      .includes(workflowState ?? '');
 
   const handleReady = useCallback((value: BindingResponse) => setBinding(value), []);
   const loadWorkflow = useCallback(async () => {
@@ -111,17 +120,18 @@ export function ProjectCalculationWorkspace({
   }, [active]);
 
   useEffect(() => {
-    if (!binding || !workflow || userLoading) return;
+    if (!binding || !workflowReady || userLoading) return;
     let cancelled = false;
     setEditorLoading(true);
+    setEditorReady(false);
     setError(null);
     void (async () => {
       if (canEditProjectCalculation) {
         const repair = await apiPost<{ restoredCells: number }>(`/api/projects/${projectId}/onlyoffice/calculation/repair`);
         if (!repair.ok) throw new Error(repair.error);
       }
-      const configUrl = activeReviewSubmission
-        ? `/api/projects/${projectId}/onlyoffice/review/${activeReviewSubmission.id}/excel/config`
+      const configUrl = activeReviewSubmissionId
+        ? `/api/projects/${projectId}/onlyoffice/review/${activeReviewSubmissionId}/excel/config`
         : `/api/projects/${projectId}/onlyoffice/calculation/config`;
       const result = await apiGet<EditorConfig>(configUrl, { cache: 'no-store' });
       if (!result.ok) throw new Error(result.error);
@@ -138,6 +148,7 @@ export function ProjectCalculationWorkspace({
       editorRef.current?.destroyEditor?.();
       hostRef.current.innerHTML = '<div id="onlyoffice-calculation-editor" class="h-full w-full bg-white"></div>';
       editorRef.current = new window.DocsAPI!.DocEditor('onlyoffice-calculation-editor', result.data.config);
+      setEditorReady(true);
     })().catch((reason) => {
       if (!cancelled) setError(reason instanceof Error ? reason.message : '在线 Excel 加载失败');
     }).finally(() => {
@@ -148,7 +159,7 @@ export function ProjectCalculationWorkspace({
       editorRef.current?.destroyEditor?.();
       editorRef.current = null;
     };
-  }, [activeReviewSubmission, binding, canEditProjectCalculation, projectId, reloadKey, userLoading, workflow]);
+  }, [activeReviewSubmissionId, binding, canEditProjectCalculation, projectId, reloadKey, userLoading, workflowReady, workflowState]);
 
   const extract = async () => {
     setExtracting(true);
@@ -201,7 +212,7 @@ export function ProjectCalculationWorkspace({
           {!isReviewWorkspace && <Button asChild className="h-8 px-2.5" size="sm" variant="outline"><a href={`/api/projects/${projectId}/onlyoffice/calculation/file`}><Download className="mr-1.5 h-4 w-4" />下载</a></Button>}
         </div>
       </div>
-      <div className="relative min-h-0 flex-1 bg-white"><div ref={hostRef} className="h-full w-full" />{(editorLoading || workflowLoading || userLoading) && <div className="absolute inset-0 flex items-center justify-center gap-2 bg-background/80 text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />正在加载在线 Excel…</div>}{error && <div className="absolute inset-0 flex items-center justify-center p-6"><div className="max-w-md rounded-lg border bg-background p-5"><h2 className="font-semibold">在线 Excel 加载失败</h2><p className="mt-2 text-sm text-muted-foreground">{error}</p><Button className="mt-4" onClick={() => { void loadWorkflow(); setReloadKey((value) => value + 1); }}>重试</Button></div></div>}</div>
+      <div className="relative min-h-0 flex-1 bg-white"><div ref={hostRef} className="h-full w-full" />{(editorLoading || userLoading || (workflowLoading && !editorReady)) && <div className="absolute inset-0 flex items-center justify-center gap-2 bg-background/80 text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />正在加载在线 Excel…</div>}{error && <div className="absolute inset-0 flex items-center justify-center p-6"><div className="max-w-md rounded-lg border bg-background p-5"><h2 className="font-semibold">在线 Excel 加载失败</h2><p className="mt-2 text-sm text-muted-foreground">{error}</p><Button className="mt-4" onClick={() => { void loadWorkflow(); setReloadKey((value) => value + 1); }}>重试</Button></div></div>}</div>
     </section>
   </div>;
 }

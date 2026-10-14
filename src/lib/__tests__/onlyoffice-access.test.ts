@@ -39,7 +39,7 @@ describe('ONLYOFFICE project edit access', () => {
     }
   });
 
-  it('allows project operators to edit invalidated project files', () => {
+  it('keeps invalidated project files read-only', () => {
     const owner = getOnlyOfficeEditAccess({
       role: 'valuer',
       workflowState: 'invalidated',
@@ -51,12 +51,12 @@ describe('ONLYOFFICE project edit access', () => {
       isProjectOwner: false,
     });
 
-    expect(owner.canEditReport).toBe(true);
-    expect(owner.canEditCalculation).toBe(true);
-    expect(manager.canEditReport).toBe(true);
+    expect(owner.canEditReport).toBe(false);
+    expect(owner.canEditCalculation).toBe(false);
+    expect(manager.canEditReport).toBe(false);
     expect(getOnlyOfficeEditorAccess(owner.canEditReport)).toEqual({
-      permissions: { edit: true, review: false, comment: true },
-      mode: 'edit',
+      permissions: { edit: false, review: false, comment: false },
+      mode: 'view',
     });
   });
 

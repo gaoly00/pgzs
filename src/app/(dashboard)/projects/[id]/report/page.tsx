@@ -42,6 +42,7 @@ interface ReportStatusResponse {
 interface WorkflowResponse {
   binding: ProjectSolutionBinding | null;
   submissions: SubmissionPackage[];
+  isProjectOwner: boolean;
 }
 
 const CONTENT_CATEGORY_LABEL: Record<ContentCategory, string> = {
@@ -73,7 +74,6 @@ export function ProjectReportWorkspace({
   active: boolean;
 }) {
   const { user, loading: userLoading } = useCurrentUser();
-  const canCompose = user?.role === 'valuer' || user?.role === 'admin' || user?.role === 'manager';
   const project = useSmartValStore((state) => state.projects.find((item) => item.id === id));
   const hostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<OnlyOfficeEditorInstance | null>(null);
@@ -93,23 +93,34 @@ export function ProjectReportWorkspace({
   const [documentDirty, setDocumentDirty] = useState(false);
   const [workflow, setWorkflow] = useState<WorkflowResponse | null>(null);
   const [workflowLoading, setWorkflowLoading] = useState(false);
+  const [editorReady, setEditorReady] = useState(false);
 
   const handleReady = useCallback((value: BindingResponse) => {
     setBinding(value);
     setSelectedIds(value.binding?.contentVersionIds ?? []);
   }, []);
 
-  const editableState = binding?.binding?.workflowState === 'working'
-    || binding?.binding?.workflowState === 'review_returned'
-    || binding?.binding?.workflowState === 'final_returned'
-    || binding?.binding?.workflowState === 'invalidated';
   const activeReviewSubmission = findAssignedReviewSubmission({
     workflowState: workflow?.binding?.workflowState,
     submissions: workflow?.submissions ?? [],
     userId: user?.userId,
     role: user?.role,
+    businessRoles: user?.businessRoles,
   });
+  const activeReviewSubmissionId = activeReviewSubmission?.id ?? null;
+  const workflowReady = workflow !== null;
+  const workflowState = workflow?.binding?.workflowState ?? binding?.binding?.workflowState;
+  const editableState = workflowState === 'working'
+    || workflowState === 'review_returned'
+    || workflowState === 'final_returned'
+    || workflowState === 'invalidated';
   const isReviewWorkspace = Boolean(activeReviewSubmission);
+  const isReturnedReport = !isReviewWorkspace
+    && (workflowState === 'review_returned' || workflowState === 'final_returned');
+  const canCompose = Boolean(
+    workflow?.isProjectOwner
+    && (user?.businessRoles?.includes('valuer') || user?.role === 'valuer' || user?.role === 'admin'),
+  );
   const canChangeReport = !isReviewWorkspace && canCompose && editableState;
 
   const loadWorkflow = useCallback(async () => {
@@ -152,7 +163,7 @@ export function ProjectReportWorkspace({
   }, [active]);
 
   useEffect(() => {
-    if (!binding || !workflow || userLoading || isReviewWorkspace) return;
+    if (!binding || !workflowReady || userLoading || isReviewWorkspace) return;
     let cancelled = false;
     setMetadataLoading(true);
     setMetadataError(null);
@@ -185,18 +196,19 @@ export function ProjectReportWorkspace({
     });
 
     return () => { cancelled = true; };
-  }, [binding, id, isReviewWorkspace, metadataReloadKey, project?.address, project?.propertyType, project?.valuationDate, userLoading, workflow]);
+  }, [binding, id, isReviewWorkspace, metadataReloadKey, project?.address, project?.propertyType, project?.valuationDate, userLoading, workflowReady]);
 
   useEffect(() => {
-    if (!binding || !workflow || userLoading) return;
+    if (!binding || !workflowReady || userLoading) return;
     let cancelled = false;
     setLoading(true);
+    setEditorReady(false);
     setError(null);
     setDocumentDirty(false);
 
     void (async () => {
-      const configUrl = activeReviewSubmission
-        ? `/api/projects/${id}/onlyoffice/review/${activeReviewSubmission.id}/word/config`
+      const configUrl = activeReviewSubmissionId
+        ? `/api/projects/${id}/onlyoffice/review/${activeReviewSubmissionId}/word/config`
         : `/api/projects/${id}/onlyoffice/config?forceOpen=1`;
       const result = await apiGet<EditorConfig>(configUrl, { cache: 'no-store' });
       if (!result.ok) throw new Error(result.error);
@@ -216,6 +228,7 @@ export function ProjectReportWorkspace({
         },
       };
       editorRef.current = new window.DocsAPI!.DocEditor('onlyoffice-report-editor', config);
+      setEditorReady(true);
     })().catch((reason) => {
       if (!cancelled) setError(reason instanceof Error ? reason.message : '在线 Word 加载失败');
     }).finally(() => {
@@ -227,7 +240,7 @@ export function ProjectReportWorkspace({
       editorRef.current?.destroyEditor?.();
       editorRef.current = null;
     };
-  }, [activeReviewSubmission, binding, id, reloadKey, userLoading, workflow]);
+  }, [activeReviewSubmissionId, binding, id, reloadKey, userLoading, workflowReady, workflowState]);
 
   const toggleContent = (content: ContentVersion) => {
     setSelectedIds((value) => {
@@ -408,9 +421,14 @@ export function ProjectReportWorkspace({
             </div>}
           </div>
         </div>
+        {isReturnedReport && (
+          <div className="border-b border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning">
+            这是复审退回版本，修订标记和批注已保留。请先关闭“跟踪修订”，再按条处理并接受或拒绝修订，同时处理对应批注。
+          </div>
+        )}
         <div className="relative min-h-0 flex-1 bg-white">
           <div ref={hostRef} className="h-full w-full" />
-          {(loading || workflowLoading || userLoading) && (
+          {(loading || userLoading || (workflowLoading && !editorReady)) && (
             <div className="absolute inset-0 flex items-center justify-center gap-2 bg-background/80 text-sm text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />正在加载在线 Word…
             </div>

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { workflowApiError } from '@/lib/api/workflow-api-errors';
 import { withAuth } from '@/lib/auth/with-auth';
-import { readCalculationWorkbook } from '@/lib/onlyoffice-calculation-store';
+import { forceSaveOnlyOfficeDocument } from '@/lib/onlyoffice-force-save';
+import { getCalculationDocumentKey, readCalculationWorkbook } from '@/lib/onlyoffice-calculation-store';
 import { canMutateReportDraft } from '@/lib/project-workflow-domain';
 import { createReportDraft, listReportDrafts } from '@/lib/report-draft-composer';
 import { buildContentPayload } from '@/lib/report-content-payload';
@@ -94,6 +95,15 @@ export const POST = withAuth(async (
   }
 
   try {
+    try {
+      await forceSaveOnlyOfficeDocument({
+        key: getCalculationDocumentKey(session.tenantId, projectId),
+      });
+    } catch (error) {
+      return NextResponse.json({
+        error: error instanceof Error ? error.message : '导出报告前保存计算表失败',
+      }, { status: 409 });
+    }
     const calculationBytes = readCalculationWorkbook(session.tenantId, projectId);
     const { extraction, preflight } = preflightWorkbook(
       calculationBytes,

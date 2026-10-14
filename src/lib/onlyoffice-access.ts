@@ -1,7 +1,8 @@
 import { findUserById, type UserRole } from '@/lib/auth/store';
+import { hasBusinessRole } from '@/lib/organization-store';
 import { getProjectForReadAccess, type ServerProject } from '@/lib/repositories/project-repo';
 import { getProjectSolutionBinding } from '@/lib/repositories/project-workflow-repo';
-import type { ProjectWorkflowState } from '@/types/institution-workflow';
+import { isProjectEditableState, type ProjectWorkflowState } from '@/lib/project-workflow-domain';
 
 export interface OnlyOfficeProjectAccess {
   project: ServerProject;
@@ -11,22 +12,16 @@ export interface OnlyOfficeProjectAccess {
   canReviewReport: boolean;
 }
 
-const EDITABLE_STATES: ProjectWorkflowState[] = [
-  'working',
-  'review_returned',
-  'final_returned',
-  'invalidated',
-];
-
 export function getOnlyOfficeEditAccess(input: {
   role: UserRole;
   workflowState?: ProjectWorkflowState;
   isProjectOwner: boolean;
+  canOperateProject?: boolean;
 }): Pick<OnlyOfficeProjectAccess, 'canEditReport' | 'canEditCalculation' | 'canReviewReport'> {
-  const canOperate = input.role === 'admin'
-    || input.role === 'manager'
-    || (input.role === 'valuer' && input.isProjectOwner);
-  const editable = Boolean(input.workflowState && EDITABLE_STATES.includes(input.workflowState));
+  const hasValuerCapability = input.canOperateProject
+    ?? (input.role === 'valuer' || input.role === 'admin');
+  const canOperate = input.isProjectOwner && hasValuerCapability;
+  const editable = isProjectEditableState(input.workflowState);
   const canEdit = canOperate && editable;
   const canReviewReturnedReport = canEdit
     && (input.workflowState === 'review_returned' || input.workflowState === 'final_returned');
@@ -68,6 +63,7 @@ export function resolveOnlyOfficeProjectAccess(
     role: actor.role,
     workflowState: binding?.workflowState,
     isProjectOwner: project.userId === actor.id,
+    canOperateProject: hasBusinessRole(tenantId, actor.id, 'valuer'),
   });
 
   return {

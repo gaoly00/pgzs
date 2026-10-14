@@ -10,6 +10,16 @@ export type ProjectWorkflowState =
 
 export type WorkflowAction = 'submit_review' | 'submit_final' | 'approve' | 'return' | 'issue' | 'invalidate';
 
+export const EDITABLE_PROJECT_WORKFLOW_STATES: readonly ProjectWorkflowState[] = [
+  'working',
+  'review_returned',
+  'final_returned',
+];
+
+export function isProjectEditableState(state: ProjectWorkflowState | undefined): boolean {
+  return state !== undefined && EDITABLE_PROJECT_WORKFLOW_STATES.includes(state);
+}
+
 export interface WorkflowContext {
   state: ProjectWorkflowState;
   reviewStage?: 'review' | 'final_review';
@@ -32,7 +42,7 @@ export class InvalidWorkflowTransitionError extends Error {
 
 export function decideWorkflowTransition(context: WorkflowContext, action: WorkflowAction): WorkflowDecision {
   const { state } = context;
-  if (action === 'submit_review' && (state === 'working' || state === 'review_returned' || state === 'invalidated')) {
+  if (action === 'submit_review' && isProjectEditableState(state)) {
     return { nextState: 'review_pending', submissionStage: 'review' };
   }
   if (action === 'submit_final' && (state === 'working' || state === 'final_returned')) {
@@ -74,8 +84,5 @@ export function assertApprovalStillValid(context: WorkflowContext): void {
 }
 
 export function canMutateReportDraft(state: ProjectWorkflowState): boolean {
-  return state === 'working'
-    || state === 'review_returned'
-    || state === 'final_returned'
-    || state === 'invalidated';
+  return isProjectEditableState(state);
 }

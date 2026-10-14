@@ -15,12 +15,15 @@ import { initSchema } from './schema';
 
 const IS_VITEST = process.env.VITEST === 'true';
 const TEST_WORKER_ID = process.env.VITEST_WORKER_ID || process.env.VITEST_POOL_ID || String(process.pid);
-const DB_PATH = IS_VITEST
-    ? path.join(os.tmpdir(), 'smartval-vitest', `smartval-${process.pid}-${TEST_WORKER_ID}.db`)
-    : path.join(process.cwd(), 'data', 'smartval.db');
+function getDbPath(): string {
+    if (!IS_VITEST) return path.join(process.cwd(), 'data', 'smartval.db');
+    return process.env.SMARTVAL_TEST_DB_PATH
+        ?? path.join(os.tmpdir(), 'smartval-vitest', `smartval-${process.pid}-${TEST_WORKER_ID}.db`);
+}
 
 let _db: Database.Database | null = null;
 let _schemaReady = false;
+let activeDbPath: string | null = null;
 
 export function getDb(): Database.Database {
     if (_db) {
@@ -31,12 +34,13 @@ export function getDb(): Database.Database {
         return _db;
     }
 
-    const dir = path.dirname(DB_PATH);
+    activeDbPath = getDbPath();
+    const dir = path.dirname(activeDbPath);
     if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
     }
 
-    _db = new Database(DB_PATH);
+    _db = new Database(activeDbPath);
     _db.pragma('journal_mode = WAL');
     _db.pragma('foreign_keys = ON');
     _db.pragma('busy_timeout = 5000');
@@ -53,9 +57,10 @@ export function closeDb(): void {
         _db = null;
         _schemaReady = false;
     }
-    if (IS_VITEST) {
+    if (IS_VITEST && activeDbPath) {
         for (const suffix of ['', '-wal', '-shm']) {
-            fs.rmSync(`${DB_PATH}${suffix}`, { force: true });
+            fs.rmSync(`${activeDbPath}${suffix}`, { force: true });
         }
     }
+    activeDbPath = null;
 }

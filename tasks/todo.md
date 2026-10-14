@@ -1,5 +1,54 @@
 # SmartVal 内部分享 PPT
 
+## Phase 85 - Comprehensive Audit Remediation
+
+- [x] Fix authentication, session revocation, tenant-scoped audit access, and trusted audit-event boundaries.
+- [x] Harden ONLYOFFICE URL trust, upload/download resource limits, and production public URL requirements.
+- [x] Persist issuance PDFs immutably and harden contract/audit/migration integrity.
+- [x] Upgrade remediable vulnerable dependencies and document the contained `xlsx` residual risk.
+- [x] Add focused regression coverage, then run full tests, TypeScript, lint, encoding, dependency audit, and production build.
+
+### Review
+
+- Closed the six P1 findings and the application-level P2/P3 findings that can be fixed without changing the product workflow.
+- Password reset is authenticated and tenant-scoped; password changes revoke prior sessions; audit reads are tenant-scoped; client audit forgery is rejected.
+- Workflow, contract, and payment audit evidence is written in the same SQLite transaction as the authoritative business change.
+- ONLYOFFICE URLs are fixed/same-origin, downloads are bounded and timed, browser tokens expire after 15 minutes, and production CSP excludes unsafe document-server origins.
+- Office uploads are rejected before multipart parsing when length is missing/oversized, then validated with bounded real decompression rather than trusting ZIP metadata.
+- Issuance PDF is stored and hashed with Excel and Word in the immutable package; legacy issuance packages without an original PDF fail explicitly rather than being regenerated.
+- Updated Next.js, uuid, and XML-related dependencies. Final production audit reports one remaining high-risk package: `xlsx`, for which npm reports no fix. Its untrusted-file exposure is contained by upload and archive limits, but replacement remains future work.
+- Verification passed: 72 test files / 331 tests, TypeScript, encoding, ESLint with 0 errors (257 existing warnings), dependency-tree checks, and the Next.js 16.3.4 production build (41 static pages).
+- Deployment requirements remain: trusted proxy header rewriting before enabling `TRUST_PROXY_IP_HEADERS`, edge request/rate limits, fixed TLS/Host configuration, ONLYOFFICE network ACLs, backup/restore testing, and monitoring.
+
+## Project Owner Read-Only Enforcement
+
+- [x] Centralize the editable project workflow states and remove invalidated-state editing.
+- [x] Enforce immutable submitted/issued project deletion and pre-submit Office force-save.
+- [x] Align basic-information UI permissions with server-computed access.
+- [x] Freeze commercial terms and commission splits after issuance.
+- [x] Add RBAC/state regression coverage and run verification.
+
+### Review
+
+- Shared editable-state policy now permits only `working`, `review_returned`, and `final_returned`.
+- Submitted or issued projects cannot be deleted; existing submission packages also block deletion.
+- Project submission force-saves the live Excel and Word sessions before producing the immutable package.
+- Basic-information UI consumes server-computed edit access instead of inferring it from a global role.
+- Commercial terms and commission splits are frozen after formal issuance.
+- Verification: 3 focused test files / 23 tests passed; TypeScript passed; scoped ESLint reported no errors.
+
+## Contract And Commercial Payment Repair
+
+- [x] Align contract repository and API with the SQLite schema and the commercial page payloads.
+- [x] Count only confirmed, non-voided payments for issuance and commission release.
+- [x] Allow finance to void confirmed payments from the commercial page; restrict confirmation and rejection to pending claims.
+- [x] Add regression tests and run focused verification.
+
+### Review
+
+- Contract draft, approval, automatic numbering, and commercial-card synchronization are covered by a repository test.
+- Payment acceptance coverage verifies that a voided confirmed payment blocks formal issuance again.
+
 - [x] 确定分享叙事与页数
 - [x] 生成 PPTX 初稿
 - [x] 渲染检查所有页面
@@ -430,3 +479,95 @@
 - Removed the 23 package dependencies used exclusively by those retired modules.
 - Kept compatibility-sensitive database tables and historical data paths intact.
 - Verification passed: production build, full Vitest suite (51 files / 245 tests), ESLint (0 errors; 179 pre-existing warnings), encoding scan, and diff check.
+
+## Phase 78 - Returned Word Sequential Revision Handling
+
+- [x] Open returned Word reports with existing revisions visible as markup.
+- [x] Keep tracking disabled for the operator's subsequent edits.
+- [x] Show the returned-version processing state beside the editor.
+- [x] Verify TypeScript, focused tests, encoding, lint, and production build.
+
+### Review
+
+- Returned Word reports now open with ONLYOFFICE markup display and operator tracking disabled, while the existing review and comment permissions remain available for sequential accept/reject handling.
+- The report workspace identifies a returned version and directs the operator to process revisions and comments one at a time.
+- Verification passed: 3 focused test files / 15 tests, encoding check, production build, and diff check. Focused lint has 0 errors and 7 pre-existing warnings. Full TypeScript remains blocked by the pre-existing `src/app/api/projects/[id]/workflow/report-drafts/route.test.ts:97` call with too many arguments.
+
+## Phase 79 - Institution Organization And Project Access
+
+- [x] Add institution-managed departments, primary membership, department leadership, and standard business identities.
+- [x] Preserve project department ownership independently from current user membership.
+- [x] Centralize project access by organization scope, assigned review tasks, and workflow action.
+- [x] Give institution administrators organization and member configuration without exposing arbitrary low-level permissions.
+- [x] Cover migration and authorization boundaries with regression tests.
+- [x] Verify focused tests, TypeScript, encoding, lint, and production build.
+
+### Review
+
+- Departments, their hierarchy, department heads, primary user departments, and standard business identities are now maintained by the institution administrator. System administration remains fixed and is not exposed as an arbitrary permission editor.
+- Projects freeze the owner's department at creation. Read access is limited to the owner, the responsible department hierarchy, an explicitly assigned review task, or institution-wide viewing identity; mutable project operations remain owner plus valuer identity only.
+- Verification passed: 7 focused test files / 50 tests, TypeScript, encoding scan, focused ESLint, and production compilation. The full type check also repaired the prior test-wrapper typing mismatch in `report-drafts/route.test.ts`.
+
+## Phase 80 - Organization Business Acceptance Scenario
+
+- [x] Create an isolated institution fixture with organization hierarchy and representative business identities.
+- [x] Verify project visibility, task-scoped review access, and owner-only project operations through the full business scenario.
+- [x] Verify project department ownership remains frozen after a person transfers departments.
+- [x] Run the scenario with code, browser-access, and build checks, then record a business-readable result.
+
+### Review
+
+- The acceptance fixture creates an administrator, department manager, operator, reviewer, final reviewer, institution viewer, unrelated user, and a second department manager in an isolated temporary institution.
+- It proves that the operator, department hierarchy, and institution viewer can read the project; unassigned reviewers and unrelated users cannot; review and final-review work becomes available only after explicit assignment; and non-owners cannot modify the project.
+- It also transfers the operator after project creation and proves the project remains with its original department, so the new department manager cannot see the historical project.
+- The administrator UI test verifies that organization data renders, a department can be created, and a member can receive an additional review identity. A live browser check confirms anonymous access to `/admin/organization` is redirected to `/login`.
+- Verification passed: 4 focused test files / 15 tests, TypeScript, text encoding, focused ESLint, production build, and anonymous runtime access protection.
+
+## Phase 81 - Minimal Project Commercial Card
+
+- [x] Add commercial card, payment event, and commission split storage with finance identity support.
+- [x] Add project commercial card UI, finance-only payment registration, and dynamic commission release.
+- [x] Block formal issuance when a configured payment requirement is unmet unless finance has recorded an exception.
+- [x] Export monthly payment and commission-release details to Excel.
+- [x] Verify with isolated installment-payment, issuance-gate, UI, and browser-access scenarios.
+
+### Review
+
+- Project commercial data is deliberately limited to three tables: the frozen per-project commercial card, append-only payment events with void records, and commission splits. It does not include invoices, bank-statement recognition, accounting vouchers, payroll, or a general contract engine.
+- The institution administrator assigns the standard `finance` business identity. Finance may record or void payments, approve an issuance exception with a reason, and export the monthly detail; project owners may configure the card and split before the first confirmed payment; assigned reviewers and administrators without finance identity cannot read commercial data merely through their workflow or configuration role.
+- Commission is calculated at read/export time from confirmed receipts, capped by expected receivable. A payment never silently changes historical facts: a correction creates a void record with actor, timestamp, and reason.
+- Formal issuance checks the commercial card only when one exists, preserving existing projects. A full-payment requirement blocks issuance until confirmed receipts reach receivable or finance has recorded an exception.
+- Verification passed: schema migration test, isolated installment and exception scenario, authenticated API and Excel-export scenario, workflow issuance-gate regression, and commercial-page interaction test: 5 files / 14 tests. TypeScript, text-encoding, and focused ESLint checks passed with no errors or warnings. Anonymous runtime access to `/projects/.../commercial` redirected to `/login`.
+- Production build could not run because an already-running process retained `.next/lock`; the lock remained after a safe wait and retry, so it was not removed or terminated.
+- Follow-up three-layer acceptance passed: Happy Path confirms owner configuration, finance installment persistence, dynamic release, and Excel export; Edge Cases reject empty, negative, text, unsafe-large, and invalid-calendar inputs without saving a receipt; Security & Multi-tenant proves reviewer denial, finance-only receipt registration, cross-tenant read/write 404 responses, and tenant-scoped exports. Result: 5 files / 16 tests, all passed; TypeScript, focused ESLint, and encoding checks passed.
+
+## Phase 82 - Commercial Access Error Message
+
+- [x] Return an accurate permission error when a user can read the project but cannot view its commercial card.
+- [x] Preserve the existing 404 response for projects outside the current tenant or outside project read scope.
+- [x] Verify the change with happy-path, edge-case, and security/multi-tenant tests.
+
+### Review
+
+- Commercial card loading now returns `没有查看项目商务信息的权限` with HTTP 403 when the user can read the project but lacks commercial visibility, such as an institution admin without finance identity.
+- Projects outside the current tenant or outside normal project read scope still return HTTP 404 `项目不存在`, preserving multi-tenant isolation.
+- Verification passed: focused commercial API three-layer acceptance test (3 tests), TypeScript, focused ESLint, and text encoding check.
+
+## Phase 83 - Contract Template And Numbering Hardening
+
+- [x] Repair project-contract API/repository contracts and restore production type safety.
+- [x] Make contract numbering and approval-to-commercial synchronization atomic and state-safe.
+- [x] Enforce tenant ownership across projects, templates, users, and contract joins.
+- [x] Validate DOCX uploads, contain download paths, and clean up replaced/deleted files.
+- [x] Align contract-template and number-rule payloads with the existing management UI.
+- [x] Add repository, API, file-security, and UI regression coverage.
+- [x] Verify focused tests, TypeScript, encoding, lint, full tests, and production build.
+
+### Review
+
+- Contract drafts no longer consume numbers. Approval now acquires an immediate SQLite write transaction, issues a tenant-unique number using the Asia/Shanghai business date, persists approval, and synchronizes the commercial card atomically with strict state transitions.
+- Project, template, creator, approver, and join paths are tenant-scoped. Duplicate numbers are rejected by a partial unique index and compatible template-specific rules skip already-issued numbers.
+- DOCX uploads are limited to 15 MB and must contain the required Word package parts. Tenant-root path containment, generated storage names, replacement rollback, referenced-template deletion conflicts, and physical-file cleanup are covered.
+- The management API exposes read-only capability explicitly; the page maps `contentTemplate` and rule fields consistently and hides mutation actions from users without management access.
+- Verification passed: 5 focused files / 27 tests, focused ESLint, encoding scan (310 files), production build, and anonymous browser redirect with no console errors.
+- Full Vitest completed with 271/273 passing. Two unrelated pre-existing workflow failures remain: same-tenant reviewer fixture access and an outdated payment-block message expectation. Standalone TypeScript is likewise blocked only by the unrelated admin-users page test mock returning `void`; production build succeeds.

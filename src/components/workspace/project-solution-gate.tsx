@@ -22,6 +22,8 @@ export interface BindingResponse {
   solutionVersion: SolutionVersion | null;
   contentVersions: ContentVersion[];
   files?: { calculationHash?: string; reportHash?: string };
+  isProjectOwner?: boolean;
+  canEditProjectData?: boolean;
 }
 
 interface ProjectSolutionGateProps {
@@ -38,7 +40,10 @@ export function ProjectSolutionGate({ projectId, onReady }: ProjectSolutionGateP
   const [binding, setBinding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const canBind = user?.role === 'valuer' || user?.role === 'admin' || user?.role === 'manager';
+  const [isProjectOwner, setIsProjectOwner] = useState(false);
+  const hasValuerRole = user?.businessRoles?.includes('valuer')
+    ?? (user?.role === 'valuer' || user?.role === 'admin');
+  const canBind = hasValuerRole && isProjectOwner;
   const selectedSolution = solutions.find((solution) => solution.id === selectedId) ?? null;
   const solutionContract = parseSolutionContract(selectedSolution?.contract);
   const usesMethodProfiles = isSolutionContractV2(solutionContract);
@@ -69,12 +74,13 @@ export function ProjectSolutionGate({ projectId, onReady }: ProjectSolutionGateP
         setLoading(false);
         return;
       }
+      setIsProjectOwner(current.data.isProjectOwner === true);
       if (current.data.binding) {
         onReady(current.data);
         setLoading(false);
         return;
       }
-      if (!canBind) {
+      if (!hasValuerRole || !current.data.isProjectOwner) {
         setLoading(false);
         return;
       }
@@ -91,7 +97,7 @@ export function ProjectSolutionGate({ projectId, onReady }: ProjectSolutionGateP
     })();
 
     return () => { cancelled = true; };
-  }, [canBind, onReady, projectId, reloadKey, userLoading]);
+  }, [hasValuerRole, onReady, projectId, reloadKey, userLoading]);
 
   const bind = async () => {
     if (!selectedId || !methodSelectionComplete) return;
@@ -128,7 +134,7 @@ export function ProjectSolutionGate({ projectId, onReady }: ProjectSolutionGateP
         <CardHeader>
           <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-lg bg-muted text-muted-foreground"><ShieldX className="h-5 w-5" /></div>
           <CardTitle>项目尚未初始化</CardTitle>
-          <CardDescription>当前角色只能查看和复核已初始化的项目。请由项目作业人员或机构管理员先绑定已发布方案。</CardDescription>
+          <CardDescription>当前账号只能查看或复核已初始化的项目。请由该项目的作业人员先绑定已发布方案。</CardDescription>
         </CardHeader>
       </Card>
     </div>

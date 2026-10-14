@@ -6,6 +6,7 @@
 
 import { getDb } from '@/lib/db/index';
 import { displayInstitutionName, normalizeInstitutionName } from '@/lib/institution-name';
+import { ensureUserOrganizationDefaults, setUserBusinessRoles } from '@/lib/organization-store';
 
 // ============================================================
 // 类型定义
@@ -70,6 +71,12 @@ export function createUser(user: UserRecord): void {
         `INSERT INTO users (id, username, display_name, password_hash, role, tenant_id, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)`
     ).run(user.id, user.username, user.displayName, user.passwordHash, user.role, user.tenantId, user.createdAt);
+    ensureUserOrganizationDefaults({
+        tenantId: user.tenantId,
+        userId: user.id,
+        legacyRole: user.role,
+        now: user.createdAt,
+    });
 }
 
 function mapUserRow(row: UserRow): UserRecord {
@@ -130,10 +137,36 @@ export function updateUserPassword(userId: string, newPasswordHash: string): boo
     return result.changes > 0;
 }
 
+export function updateUserPasswordAndRevokeSessions(
+    userId: string,
+    newPasswordHash: string,
+): boolean {
+    const db = getDb();
+    const update = db.transaction(() => {
+        const result = db.prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+            .run(newPasswordHash, userId);
+        if (result.changes !== 1) return false;
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+        return true;
+    });
+    return update.immediate();
+}
+
 export function updateUserRole(userId: string, role: UserRole): boolean {
     const db = getDb();
-    const result = db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, userId);
-    return result.changes > 0;
+    const user = findUserById(userId);
+    if (!user) return false;
+    const result = db.transaction(() => {
+        const updated = db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, userId);
+        if (updated.changes !== 1) return false;
+        setUserBusinessRoles({
+            tenantId: user.tenantId,
+            userId,
+            roles: [role === 'manager' ? 'final_reviewer' : role === 'reviewer' ? 'reviewer' : 'valuer'],
+        });
+        return true;
+    })();
+    return result;
 }
 
 export function updateUserDisplayName(userId: string, displayName: string): boolean {
@@ -183,6 +216,11 @@ export function transferInstitutionAdmin(input: {
 
         db.prepare('UPDATE users SET role = ? WHERE id = ?').run('admin', target.id);
         db.prepare('UPDATE users SET role = ? WHERE id = ?').run('valuer', current.id);
+        setUserBusinessRoles({
+            tenantId: input.tenantId,
+            userId: current.id,
+            roles: ['valuer'],
+        });
         return {
             previousAdmin: findUserById(current.id)!,
             nextAdmin: findUserById(target.id)!,

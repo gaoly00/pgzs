@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 import { verifySession } from '@/lib/auth/session';
 import { getDb } from '@/lib/db/index';
+import { getUserOrganizationUnitScope } from '@/lib/organization-store';
 import {
   createReviewReturnArtifact,
   createSubmissionPackage,
@@ -62,14 +63,16 @@ describe('assigned workflow routes', () => {
     insertUser.run(reviewerId, reviewerId, 'reviewer', tenantId, now);
     insertUser.run(managerId, managerId, 'manager', tenantId, now);
     insertUser.run(otherValuerId, otherValuerId, 'valuer', tenantId, now);
+    getUserOrganizationUnitScope(tenantId, valuerId);
+    getUserOrganizationUnitScope(tenantId, reviewerId);
     db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run('张作业', valuerId);
     db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run('李复审', reviewerId);
     db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run('王终审', managerId);
     db.prepare(
       `INSERT OR IGNORE INTO projects (
-        id, tenant_id, user_id, name, project_number, valuation_date, created_by, created_at, updated_at
-       ) VALUES (?, ?, ?, '路由测试项目', 'ROUTE-001', '', ?, ?, ?)`,
-    ).run(projectId, tenantId, valuerId, valuerId, now, now);
+        id, tenant_id, user_id, name, project_number, valuation_date, created_by, created_at, updated_at, organization_unit_id
+       ) VALUES (?, ?, ?, '路由测试项目', 'ROUTE-001', '', ?, ?, ?, ?)`,
+    ).run(projectId, tenantId, valuerId, valuerId, now, now, `default:${tenantId}`);
     db.prepare(
       `INSERT OR IGNORE INTO solution_versions (
         id, tenant_id, solution_key, name, description, version_number, status,
@@ -307,6 +310,113 @@ describe('assigned workflow routes', () => {
       .toBe('route frozen calculation');
     expect(zip.file('路由测试项目-第1版-复审-提交-估价报告.docx')?.asText())
       .toBe('route frozen report');
+  });
+
+  it('re-downloads the exact stored issuance PDF without conversion', async () => {
+    const issuanceId = randomUUID();
+    const pdfBytes = Buffer.from('%PDF-1.7\nstored issuance');
+    const immutable = createImmutableSubmissionPackage({
+      id: issuanceId,
+      tenantId,
+      projectId,
+      stage: 'issuance',
+      solutionVersionId: solutionId,
+      contentVersionIds: [],
+      calculationBytes: Buffer.from('issued calculation'),
+      reportBytes: Buffer.from('issued report'),
+      pdfBytes,
+      extraction: {},
+      preflight: { ok: true },
+      content: {},
+      reviewMetadata: {},
+    });
+    try {
+      createSubmissionPackage({
+        id: issuanceId,
+        tenantId,
+        projectId,
+        stage: 'issuance',
+        status: 'issued',
+        actorId: valuerId,
+        actorRole: 'valuer',
+        solutionVersionId: solutionId,
+        contentVersionIds: [],
+        calculationHash: immutable.calculationHash,
+        reportHash: immutable.reportHash,
+        packagePath: immutable.packagePath,
+        extraction: {},
+        preflight: { ok: true },
+        reviewMetadata: { manifestHash: immutable.manifestHash },
+      });
+      vi.mocked(verifySession).mockResolvedValue({
+        userId: valuerId,
+        username: valuerId,
+        role: 'valuer',
+        tenantId,
+      } as never);
+      const response = await downloadSubmission(
+        new NextRequest(`http://localhost/api/projects/${projectId}/workflow/submissions/${issuanceId}/download`),
+        { params: Promise.resolve({ id: projectId, submissionId: issuanceId }) },
+      );
+      expect(response.status).toBe(200);
+      const zip = new PizZip(Buffer.from(await response.arrayBuffer()));
+      expect(zip.file(/\.pdf$/)[0]?.asNodeBuffer().equals(pdfBytes)).toBe(true);
+    } finally {
+      getDb().prepare('DELETE FROM submission_packages WHERE id = ?').run(issuanceId);
+      removeUncommittedSubmissionPackage(immutable.packagePath);
+    }
+  });
+
+  it('rejects a legacy issuance package that has no stored PDF', async () => {
+    const issuanceId = randomUUID();
+    const immutable = createImmutableSubmissionPackage({
+      id: issuanceId,
+      tenantId,
+      projectId,
+      stage: 'issuance',
+      solutionVersionId: solutionId,
+      contentVersionIds: [],
+      calculationBytes: Buffer.from('legacy calculation'),
+      reportBytes: Buffer.from('legacy report'),
+      extraction: {},
+      preflight: { ok: true },
+      content: {},
+      reviewMetadata: {},
+    });
+    try {
+      createSubmissionPackage({
+        id: issuanceId,
+        tenantId,
+        projectId,
+        stage: 'issuance',
+        status: 'issued',
+        actorId: valuerId,
+        actorRole: 'valuer',
+        solutionVersionId: solutionId,
+        contentVersionIds: [],
+        calculationHash: immutable.calculationHash,
+        reportHash: immutable.reportHash,
+        packagePath: immutable.packagePath,
+        extraction: {},
+        preflight: { ok: true },
+        reviewMetadata: { manifestHash: immutable.manifestHash },
+      });
+      vi.mocked(verifySession).mockResolvedValue({
+        userId: valuerId,
+        username: valuerId,
+        role: 'valuer',
+        tenantId,
+      } as never);
+      const response = await downloadSubmission(
+        new NextRequest(`http://localhost/api/projects/${projectId}/workflow/submissions/${issuanceId}/download`),
+        { params: Promise.resolve({ id: projectId, submissionId: issuanceId }) },
+      );
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toContain('历史出具版本未保存原始 PDF');
+    } finally {
+      getDb().prepare('DELETE FROM submission_packages WHERE id = ?').run(issuanceId);
+      removeUncommittedSubmissionPackage(immutable.packagePath);
+    }
   });
 
   it('does not expose a submission download to another valuer', async () => {

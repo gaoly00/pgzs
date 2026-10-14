@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { ShieldCheck, UserCog, ArrowRight, User, LogOut, Loader2, Settings as SettingsIcon } from 'lucide-react';
+import { ShieldCheck, ArrowRight, User, LogOut, Loader2, Settings as SettingsIcon, Bot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -128,6 +128,13 @@ export default function SettingsPage() {
                 </Card>
 
                 {/* Security */}
+                <Link href="/settings/ai">
+                    <Card className="hover:border-primary hover:shadow-md transition-all cursor-pointer h-full group">
+                        <CardHeader><div className="flex items-center justify-between"><div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent"><Bot className="h-5 w-5 text-primary" /></div><div><CardTitle>个人 AI 服务</CardTitle><CardDescription>仅供本人使用的审核接口</CardDescription></div></div><ArrowRight className="h-5 w-5 text-muted-foreground" /></div></CardHeader>
+                    </Card>
+                </Link>
+
+                {/* Security */}
                 <Link href="/settings/security">
                     <Card className="hover:border-primary hover:shadow-md transition-all cursor-pointer h-full group">
                         <CardHeader>
@@ -150,27 +157,11 @@ export default function SettingsPage() {
                     </Card>
                 </Link>
 
-                {/* Admin tools */}
+                {/* Admin tools - 机构AI服务由管理员配置 */}
                 {user?.role === 'admin' && (
-                    <Link href="/admin/users">
-                        <Card className="hover:border-destructive/40 hover:shadow-md transition-all cursor-pointer h-full group">
-                            <CardHeader>
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-error-soft">
-                                            <UserCog className="h-5 w-5 text-error" />
-                                        </div>
-                                        <div>
-                                            <CardTitle className="group-hover:text-destructive transition-colors">管理员工具</CardTitle>
-                                            <CardDescription>管理机构用户</CardDescription>
-                                        </div>
-                                    </div>
-                                    <ArrowRight className="h-5 w-5 text-muted-foreground group-hover:text-destructive group-hover:translate-x-1 transition-all" />
-                                </div>
-                            </CardHeader>
-                            <CardContent>
-                                <p className="text-sm text-muted-foreground">新建员工、分配角色、重置密码或转让管理员。</p>
-                            </CardContent>
+                    <Link href="/admin/ai">
+                        <Card className="hover:border-primary hover:shadow-md transition-all cursor-pointer h-full group">
+                            <CardHeader><div className="flex items-center justify-between"><div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent"><Bot className="h-5 w-5 text-primary" /></div><div><CardTitle>机构 AI 服务</CardTitle><CardDescription>全机构审核服务与使用规则</CardDescription></div></div><ArrowRight className="h-5 w-5 text-muted-foreground" /></div></CardHeader>
                         </Card>
                     </Link>
                 )}

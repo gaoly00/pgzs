@@ -1,9 +1,10 @@
 'use client';
 
 import { use, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Loader2, RefreshCw, Save } from 'lucide-react';
+import { AlertTriangle, Eye, Loader2, RefreshCw, Save } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -67,15 +68,19 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
     return () => { cancelled = true; };
   }, [id]);
 
+  const isOwner = bindingInfo?.isProjectOwner === true;
+  const isWorkflowEditable = bindingInfo?.canEditProjectData === true;
+  const isReadOnly = bindingLoading || !isWorkflowEditable;
+
   const solutionContract = parseSolutionContract(bindingInfo?.solutionVersion?.contract);
   const usesMethodProfiles = isSolutionContractV2(solutionContract);
   const currentMethods = bindingInfo?.binding?.methodSelection ?? [];
-  const workflowState = bindingInfo?.binding?.workflowState;
-  const canChangeMethods = Boolean(workflowState && ['working', 'review_returned', 'final_returned', 'invalidated'].includes(workflowState));
+  const canChangeMethods = isOwner && isWorkflowEditable;
   const methodDirty = JSON.stringify(methodDraft) !== JSON.stringify(currentMethods);
   const methodSelectionComplete = methodDraft.length >= 1 && methodDraft.length <= 2;
 
   const toggleMethod = (method: MethodKey, checked: boolean) => {
+    if (isReadOnly) return;
     setMethodDraft((current) => {
       if (!checked) return current.filter((item) => item !== method);
       if (current.includes(method) || current.length >= 2) return current;
@@ -102,7 +107,7 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
   }, [clientAddress, clientContact, clientName, clientPhone, name, notes, project, projectNumber, projectType]);
 
   const save = async () => {
-    if (!project || !complete || saving) return;
+    if (isReadOnly || !project || !complete || saving) return;
     setSaving(true);
     try {
       updateProject(id, {
@@ -122,16 +127,16 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
         notes: notes.trim(),
       });
       await syncProjectToServer(id);
-      toast.success('项目资料已保存');
+      toast.success('项目基础信息已保存');
     } catch {
-      toast.error('保存项目资料失败');
+      toast.error('保存项目基础信息失败');
     } finally {
       setSaving(false);
     }
   };
 
   const changeMethods = async () => {
-    if (!bindingInfo?.binding || !bindingInfo.solutionVersion || !methodDirty || !methodSelectionComplete || changingMethods) return;
+    if (isReadOnly || !bindingInfo?.binding || !bindingInfo.solutionVersion || !methodDirty || !methodSelectionComplete || changingMethods) return;
     const confirmed = window.confirm(
       '确定修改本项目的估价方法吗？\n\n系统会保留当前 calculation.xlsx 的已填写内容，只调整方法开关和工作表显示状态；原测算表会自动备份到 Versions 目录。\n\n报告不会自动覆盖，修改后请到“估价报告”页重新套用模板或刷新报告。',
     );
@@ -168,18 +173,37 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
       <div className="mx-auto max-w-4xl space-y-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-xl font-semibold">项目资料</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-semibold">项目基础信息</h1>
+              {isReadOnly && (
+                <Badge variant="secondary" className="gap-1 bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300">
+                  <Eye className="h-3.5 w-3.5" />
+                  {!isOwner ? '只读监察模式' : '流程冻结中'}
+                </Badge>
+              )}
+            </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              这里维护项目管理与委托信息；权属证书、面积和专业测算数据统一在 Excel 中维护。
+              这里维护项目管理与委托基础信息；凭据与原始资料请在「资料库」中上传管理，专业测算数据在「综合测算」中维护。
             </p>
           </div>
-          <Button onClick={save} disabled={!dirty || !complete || saving}>
-            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-            保存修改
-          </Button>
+          {!isReadOnly && (
+            <Button onClick={save} disabled={!dirty || !complete || saving}>
+              {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              保存修改
+            </Button>
+          )}
         </div>
 
-        {!complete && (
+        {isReadOnly && (
+          <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {!isOwner
+              ? '您当前以管理/监察身份查看此项目，所有信息处于只读保护状态（非项目负责人无法直接修改源数据）。'
+              : '当前项目已提交审核或进入后续流程，基础信息已冻结。如需修改，请等待审核退回。'}
+          </div>
+        )}
+
+        {!isReadOnly && !complete && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
             项目名称、项目编号和委托人名称尚未填写完整，补充后才能保存。
           </div>
@@ -187,15 +211,36 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">项目资料</CardTitle>
+            <CardTitle className="text-base">项目基本信息</CardTitle>
             <CardDescription>用于项目识别、列表检索和报告文件命名。</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-4">
-            <div className="col-span-2 space-y-2"><Label>项目名称 *</Label><Input value={name} onChange={(event) => setName(event.target.value)} /></div>
-            <div className="space-y-2"><Label>项目编号 *</Label><Input value={projectNumber} onChange={(event) => setProjectNumber(event.target.value)} /></div>
+            <div className="col-span-2 space-y-2">
+              <Label>
+                项目名称 *
+                <span className="ml-2 text-xs font-normal text-muted-foreground">（该信息会自动链接到合同当中）</span>
+              </Label>
+              <Input
+                value={name}
+                disabled={isReadOnly}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>项目编号 *</Label>
+              <Input
+                value={projectNumber}
+                disabled={isReadOnly}
+                onChange={(event) => setProjectNumber(event.target.value)}
+              />
+            </div>
             <div className="space-y-2">
               <Label>业务类型 *</Label>
-              <Select value={projectType} onValueChange={(value) => setProjectType(value as ProjectValuationType)}>
+              <Select
+                value={projectType}
+                disabled={isReadOnly}
+                onValueChange={(value) => setProjectType(value as ProjectValuationType)}
+              >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="market-value">市场价值评估</SelectItem>
@@ -234,12 +279,6 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
                       </label>
                     ))}
                   </div>
-                  {!canChangeMethods && (
-                    <div className="flex gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                      项目已提交审核、终审或出具，不能直接修改估价方法；退回修改后可以调整。
-                    </div>
-                  )}
                   {canChangeMethods && (
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <p className="text-sm text-muted-foreground">
@@ -260,14 +299,50 @@ export default function BasicInfoPage({ params }: { params: Promise<{ id: string
         <Card>
           <CardHeader>
             <CardTitle className="text-base">委托信息</CardTitle>
-            <CardDescription>项目创建时填写，后续发生变更可在这里修改。</CardDescription>
+            <CardDescription>项目创建时填写，后续发生变更可在这里修改。该模块信息会自动链接到合同当中。</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-4">
-            <div className="col-span-2 space-y-2"><Label>委托人名称 / 姓名 *</Label><Input value={clientName} onChange={(event) => setClientName(event.target.value)} /></div>
-            <div className="space-y-2"><Label>联系人</Label><Input value={clientContact} onChange={(event) => setClientContact(event.target.value)} /></div>
-            <div className="space-y-2"><Label>联系电话</Label><Input value={clientPhone} onChange={(event) => setClientPhone(event.target.value)} /></div>
-            <div className="col-span-2 space-y-2"><Label>委托人通讯地址</Label><Input value={clientAddress} onChange={(event) => setClientAddress(event.target.value)} /></div>
-            <div className="col-span-2 space-y-2"><Label>项目备注</Label><Textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} /></div>
+            <div className="col-span-2 space-y-2">
+              <Label>委托人名称 / 姓名 *</Label>
+              <Input
+                value={clientName}
+                disabled={isReadOnly}
+                onChange={(event) => setClientName(event.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>联系人</Label>
+              <Input
+                value={clientContact}
+                disabled={isReadOnly}
+                onChange={(event) => setClientContact(event.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>联系电话</Label>
+              <Input
+                value={clientPhone}
+                disabled={isReadOnly}
+                onChange={(event) => setClientPhone(event.target.value)}
+              />
+            </div>
+            <div className="col-span-2 space-y-2">
+              <Label>委托人通讯地址</Label>
+              <Input
+                value={clientAddress}
+                disabled={isReadOnly}
+                onChange={(event) => setClientAddress(event.target.value)}
+              />
+            </div>
+            <div className="col-span-2 space-y-2">
+              <Label>项目备注</Label>
+              <Textarea
+                value={notes}
+                disabled={isReadOnly}
+                onChange={(event) => setNotes(event.target.value)}
+                rows={4}
+              />
+            </div>
           </CardContent>
         </Card>
       </div>

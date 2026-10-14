@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { withAuth } from '@/lib/auth/with-auth';
+import { hasBusinessRole } from '@/lib/organization-store';
 import { workflowApiError } from '@/lib/api/workflow-api-errors';
 import {
   assertProjectWorkflowAccess,
@@ -16,7 +17,7 @@ export const GET = withAuth(async (request: NextRequest, session) => {
     return NextResponse.json({ error: '项目和审核阶段不能为空' }, { status: 400 });
   }
   try {
-    if (stage === 'final_review' && session.role === 'reviewer') {
+    if (stage === 'final_review' && hasBusinessRole(session.tenantId, session.userId, 'reviewer')) {
       assertProjectWorkflowAccess({
         tenantId: session.tenantId,
         projectId,
@@ -41,7 +42,7 @@ export const GET = withAuth(async (request: NextRequest, session) => {
       });
     }
     return NextResponse.json({
-      assignees: listWorkflowAssignees(session.tenantId, stage)
+      assignees: listWorkflowAssignees(session.tenantId, stage, projectId)
         .filter((assignee) => assignee.id !== session.userId),
     });
   } catch (error) {

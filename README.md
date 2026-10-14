@@ -27,7 +27,7 @@ Create `.env.local`:
 ```env
 SESSION_SECRET=<required-random-secret>
 ADMIN_RESET_SECRET=<admin-reset-secret>
-NEXT_PUBLIC_ONLYOFFICE_DOCS_URL=http://localhost:8080
+NEXT_PUBLIC_ONLYOFFICE_DOCS_URL=http://localhost:18080
 ONLYOFFICE_PUBLIC_APP_URL=http://host.docker.internal:3000
 ONLYOFFICE_CALLBACK_SECRET=<separate-random-secret>
 ```
@@ -37,7 +37,7 @@ ONLYOFFICE_CALLBACK_SECRET=<separate-random-secret>
 Start ONLYOFFICE Docs for the current custom callback-token integration:
 
 ```cmd
-docker run -d --name smartval-onlyoffice -p 8080:80 --restart=unless-stopped -e JWT_ENABLED=false onlyoffice/documentserver
+docker run -d --name smartval-onlyoffice -p 18080:80 --restart=unless-stopped -e JWT_ENABLED=false -e ALLOW_PRIVATE_IP_ADDRESS=true onlyoffice/documentserver
 ```
 
 Start SmartVal:

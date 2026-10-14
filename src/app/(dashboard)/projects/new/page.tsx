@@ -149,7 +149,10 @@ function NewProjectForm() {
             <>
               <div className="grid grid-cols-2 gap-4">
                 <div className="col-span-2 space-y-2">
-                  <Label>项目名称 *</Label>
+                  <Label>
+                    项目名称 *
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">（该信息会自动链接到合同当中）</span>
+                  </Label>
                   <Input value={name} onChange={(event) => setName(event.target.value)} />
                 </div>
                 <div className="space-y-2">
@@ -215,6 +218,9 @@ function NewProjectForm() {
           ) : (
             <>
               <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2 text-xs text-muted-foreground">
+                  项目创建时填写，后续发生变更可在项目资料中修改。该模块信息会自动链接到合同当中。
+                </div>
                 <div className="col-span-2 space-y-2">
                   <Label>委托人名称 / 姓名 *</Label>
                   <Input value={clientName} onChange={(event) => setClientName(event.target.value)} />

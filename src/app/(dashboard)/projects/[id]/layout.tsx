@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Settings,
   LogOut,
+  Eye,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { apiGet, apiPost } from "@/lib/api-client"
@@ -34,7 +35,9 @@ type ProjectNavTab = {
 }
 
 const TABS: ProjectNavTab[] = [
-  { label: "项目资料", href: (id: string) => `/projects/${id}/basic-info` },
+  { label: "项目基础信息", href: (id: string) => `/projects/${id}/basic-info` },
+  { label: "资料库", href: (id: string) => `/projects/${id}/materials` },
+  { label: "商务收款", href: (id: string) => `/projects/${id}/commercial` },
   { label: "综合测算", href: (id: string) => `/projects/${id}/calculation` },
   { label: "估价报告", href: (id: string) => `/projects/${id}/report` },
   { label: "审核版本", href: (id: string) => `/projects/${id}/review` },
@@ -164,7 +167,13 @@ export default function ProjectLayout({
 
           {/* Tabs */}
           <nav className="flex h-full items-center gap-0.5" role="tablist">
-            {TABS.filter((tab) => user?.role !== "reviewer" || tab.label !== "项目资料").map((tab) => {
+            {TABS.filter((tab) => {
+              if (user?.role !== "reviewer") return true
+              // 审核员只审查报告与核验工作流，过滤掉基础信息录入与商务收款
+              const tabPath = tab.href(id)
+              if (tabPath.endsWith('/basic-info')) return false
+              return !tabPath.endsWith('/commercial') || user.businessRoles?.includes('finance')
+            }).map((tab) => {
               const href = tab.href(id)
               const active = pathname === href || pathname.startsWith(href + "/")
               return (
@@ -189,6 +198,14 @@ export default function ProjectLayout({
           </nav>
 
           <div className="flex-1" />
+
+          {/* 全局监察/只读模式标识 Badge */}
+          {user && project && user.userId !== project.userId && (
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 text-xs font-medium shrink-0">
+              <Eye className="size-3.5" />
+              <span>只读监察模式</span>
+            </div>
+          )}
 
           {/* 用户下拉菜单 */}
           <DropdownMenu>

@@ -24,6 +24,7 @@ import {
 import { createProjectFromSolutionProfile } from '@/lib/project-solution-initializer';
 import { workflowApiError } from '@/lib/api/workflow-api-errors';
 import { listProjectWorkflowSummaries } from '@/lib/repositories/project-workflow-repo';
+import { hasBusinessRole } from '@/lib/organization-store';
 
 function attachWorkflowSummaries(tenantId: string, projects: ServerProject[]) {
     const summaries = listProjectWorkflowSummaries(tenantId, projects.map((project) => project.id));
@@ -45,14 +46,14 @@ export const GET = withAuth(async (request, session) => {
 
     // pageSize=0 表示不分页，返回全量（兼容工作台大盘）
     if (pageSize <= 0) {
-        const all = listProjects(session.tenantId, session.userId);
+        const all = listProjects(session.tenantId, session.userId, 1, 10_000, session.role);
         return NextResponse.json({
             projects: attachWorkflowSummaries(session.tenantId, all.projects),
             total: all.total,
         });
     }
 
-    const result = listProjects(session.tenantId, session.userId, page, pageSize);
+    const result = listProjects(session.tenantId, session.userId, page, pageSize, session.role);
     return NextResponse.json({
         projects: attachWorkflowSummaries(session.tenantId, result.projects),
         total: result.total,
@@ -64,6 +65,9 @@ export const GET = withAuth(async (request, session) => {
 
 /** POST — 创建新项目 */
 export const POST = withAuth(async (request: NextRequest, session) => {
+    if (!hasBusinessRole(session.tenantId, session.userId, 'valuer')) {
+        return NextResponse.json({ error: '当前账号没有创建项目的作业权限' }, { status: 403 });
+    }
     const body = await request.json();
     let input;
     try {
